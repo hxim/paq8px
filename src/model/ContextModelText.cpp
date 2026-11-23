@@ -14,21 +14,21 @@ public:
     m = mf->createMixer (
       1 +  //bias
       MatchModel::MIXERINPUTS + NormalModel::MIXERINPUTS + SparseMatchModel::MIXERINPUTS +
-      SparseModel::MIXERINPUTS_TEXT + SparseBitModel::MIXERINPUTS_TEXT + ChartModel::MIXERINPUTS_TEXT +
+      SparseModel::MIXERINPUTS_TEXT + ChartModel::MIXERINPUTS_TEXT +
       CharGroupModel::MIXERINPUTS + TableModel::MIXERINPUTS +
       TextModel::MIXERINPUTS + WordModel::MIXERINPUTS_TEXT + IndirectModel::MIXERINPUTS_TEXT +
       DmcForest::MIXERINPUTS + NestModel::MIXERINPUTS + XMLModel::MIXERINPUTS +
       (useLSTM ? LstmModelContainer::MIXERINPUTS : 0)
       ,
       MatchModel::MIXERCONTEXTS + NormalModel::MIXERCONTEXTS_PRE + NormalModel::MIXERCONTEXTS_POST + SparseMatchModel::MIXERCONTEXTS +
-      SparseModel::MIXERCONTEXTS_TEXT + SparseBitModel::MIXERCONTEXTS + ChartModel::MIXERCONTEXTS +
+      SparseModel::MIXERCONTEXTS_TEXT + ChartModel::MIXERCONTEXTS +
       CharGroupModel::MIXERCONTEXTS + TableModel::MIXERCONTEXTS +
       TextModel::MIXERCONTEXTS + WordModel::MIXERCONTEXTS + IndirectModel::MIXERCONTEXTS +
       DmcForest::MIXERCONTEXTS + NestModel::MIXERCONTEXTS + XMLModel::MIXERCONTEXTS +
       (useLSTM ? LstmModelContainer::MIXERCONTEXTS : 0)
       ,
       MatchModel::MIXERCONTEXTSETS + NormalModel::MIXERCONTEXTSETS_PRE + NormalModel::MIXERCONTEXTSETS_POST + SparseMatchModel::MIXERCONTEXTSETS +
-      SparseModel::MIXERCONTEXTSETS_TEXT + SparseBitModel::MIXERCONTEXTSETS + ChartModel::MIXERCONTEXTSETS +
+      SparseModel::MIXERCONTEXTSETS_TEXT + ChartModel::MIXERCONTEXTSETS +
       CharGroupModel::MIXERCONTEXTSETS + TableModel::MIXERCONTEXTSETS +
       TextModel::MIXERCONTEXTSETS + WordModel::MIXERCONTEXTSETS + IndirectModel::MIXERCONTEXTSETS +
       DmcForest::MIXERCONTEXTSETS + NestModel::MIXERCONTEXTSETS + XMLModel::MIXERCONTEXTSETS +
@@ -62,8 +62,6 @@ public:
 
     SparseMatchModel& sparseMatchModel = models->sparseMatchModel();
     sparseMatchModel.mix(*m);
-    SparseBitModel& sparseBitModel = models->sparseBitModel();
-    sparseBitModel.mix(*m);
     if (blockType != BlockType::DBF) {
       SparseModel& sparseModel = models->sparseModel();
       sparseModel.mix(*m);
