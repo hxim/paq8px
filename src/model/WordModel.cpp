@@ -61,11 +61,13 @@ void WordModel::mix(Mixer &m) {
         //printf("%c",c1); //debug: print the extracted pdf text
         const bool isExtendedChar = false;
         const uint8_t pC = c4 >> 8;
+        const uint8_t p2C = c4 >> 16;
         const uint64_t lastnum=infoNormal.lastnumber();
         const uint64_t lastnums=infoNormal.lastnumbers();
         // Check whether the character spacing (kerning) in the PDF is greater than 100.
         // If it is, there is a space between the words.
-        if (pC=='(' && (lastnums&2)==2 && lastnum>100) infoPdf.processChar(isExtendedChar, true, ' '); // Proccess extra char
+        if (pC=='(' && (lastnums&2)==2 && lastnum>100) infoPdf.processChar(isExtendedChar, true, ' '); // Proccess extra char space
+        else if (pC=='(' && p2C=='[') infoPdf.processChar(isExtendedChar, true, 10);                   // Proccess extra char \n
         infoPdf.processChar(isExtendedChar);
       }
       infoPdf.predict(0);
