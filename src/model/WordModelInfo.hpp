@@ -34,6 +34,7 @@ private:
   uint64_t line0 {}, line1 {};
   uint64_t firstWord {}; /**< hash of line content, hash of first word on line */
   uint64_t word0 {}, word1 {}, word2 {}, word3 {}, word4 {}; /**< wordToken hashes, word0 is the partially processed ("current") word */
+  uint64_t numbers {},number0 {},number1 {};
   uint64_t expr0 {}, expr1 {}, expr2 {}, expr3 {}, expr4 {}; /**< wordToken hashes for expressions */
   uint64_t keyword0 {}, gapToken0 {}, gapToken1 {}, currentToken {}; /**< hashes */
   uint16_t w {}; /**< finalized hash of last partially processed word */
@@ -66,8 +67,10 @@ public:
     * @param isExtendedChar
     */
   void setParams(bool isTextBlock);
-  void processChar(bool isExtendedChar);
+  void processChar(bool isExtendedChar, bool isSidedChar = false, uint8_t SidedChar = 0);
   void lineModelPredict();
   void lineModelSkip();
   void predict(uint8_t pdfTextParserState);
+  uint64_t lastnumber();
+  uint64_t lastnumbers();
 };
