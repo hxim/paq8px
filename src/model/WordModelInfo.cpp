@@ -44,13 +44,22 @@ void WordModelInfo::killWords() {
   gapToken1 = 0; //not really necessary - tiny gain
 }
 
-void WordModelInfo::processChar(const bool isExtendedChar) {
+uint64_t WordModelInfo::lastnumber() {
+  return number1;
+}
+
+uint64_t WordModelInfo::lastnumbers() {
+  return numbers;
+}
+
+void WordModelInfo::processChar(const bool isExtendedChar, bool isSidedChar, uint8_t SidedChar) {
   //shift history
   ppC = pC;
   pC = c;
   isLetterPpC = isLetterPc;
   isLetterPc = isLetter;
-  INJECT_SHARED_c1
+  uint8_t  c1=shared->State.c1;
+  if (isSidedChar) c1 = SidedChar;
   c4 = c4 << 8 | c1;
   c = c1;
   if( c >= 'A' && c <= 'Z' ) {
@@ -59,8 +68,13 @@ void WordModelInfo::processChar(const bool isExtendedChar) {
   }
 
   isLetter = (c >= 'a' && c <= 'z') || isExtendedChar;
-  const bool isNumber =
-          (c >= '0' && c <= '9') || (pC >= '0' && pC <= '9' && c == '.' /* decimal point (english) or thousand separator (misc) */);
+  const bool isNumber = (c >= '0' && c <= '9');
+  const bool isNumbers = isNumber || (pC >= '0' && pC <= '9' && c == '.' /* decimal point (english) or thousand separator (misc) */);
+  
+  numbers<<= 1;
+  if (isNumber) number0 = number0 * 10 + (c & 0x0f), numbers|= 1;
+  else if (number0) number1 = number0, number0 = 0;
+  
   isNewlinePc = isNewline;
 
   if (fixedLineLength == 0) {
@@ -78,7 +92,7 @@ void WordModelInfo::processChar(const bool isExtendedChar) {
     iCtxLarge.set(currentToken, c);
   }
 
-  if( isLetter || isNumber ) {
+  if( isLetter || isNumbers ) {
     if( wordLen0 == 0 ) { // the beginning of a new word
       if( pC == NEW_LINE && lastLetter == 3 && ppC == '+' ) {
         // correct hyphenation with "+" (book1 from Calgary)
