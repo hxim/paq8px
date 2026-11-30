@@ -1,4 +1,4 @@
-#include "WordModelInfo.hpp"
+﻿#include "WordModelInfo.hpp"
 #include "../CharacterNames.hpp"
 
 WordModelInfo::WordModelInfo(Shared* const sh, ContextMap2 &contextmap, LargeIndirectContext<uint16_t>& iCtxLarge) : shared(sh), cm(contextmap), iCtxLarge(iCtxLarge) {
@@ -44,22 +44,13 @@ void WordModelInfo::killWords() {
   gapToken1 = 0; //not really necessary - tiny gain
 }
 
-uint64_t WordModelInfo::lastnumber() {
-  return number1;
-}
-
-uint64_t WordModelInfo::lastnumbers() {
-  return numbers;
-}
-
-void WordModelInfo::processChar(const bool isExtendedChar, bool isSidedChar, uint8_t SidedChar) {
+void WordModelInfo::processChar(const bool isExtendedChar, const int injectedChar) {
   //shift history
   ppC = pC;
   pC = c;
   isLetterPpC = isLetterPc;
   isLetterPc = isLetter;
-  uint8_t  c1=shared->State.c1;
-  if (isSidedChar) c1 = SidedChar;
+  const uint8_t c1 = injectedChar >= 0 ? static_cast<uint8_t>(injectedChar) : shared->State.c1;
   c4 = c4 << 8 | c1;
   c = c1;
   if( c >= 'A' && c <= 'Z' ) {
@@ -68,13 +59,9 @@ void WordModelInfo::processChar(const bool isExtendedChar, bool isSidedChar, uin
   }
 
   isLetter = (c >= 'a' && c <= 'z') || isExtendedChar;
-  const bool isNumber = (c >= '0' && c <= '9');
-  const bool isNumbers = isNumber || (pC >= '0' && pC <= '9' && c == '.' /* decimal point (english) or thousand separator (misc) */);
-  
-  numbers<<= 1;
-  if (isNumber) number0 = number0 * 10 + (c & 0x0f), numbers|= 1;
-  else if (number0) number1 = number0, number0 = 0;
-  
+  const bool isNumber =
+    (c >= '0' && c <= '9') || (pC >= '0' && pC <= '9' && c == '.' /* decimal point (english) or thousand separator (misc) */);
+
   isNewlinePc = isNewline;
 
   if (fixedLineLength == 0) {
@@ -92,7 +79,7 @@ void WordModelInfo::processChar(const bool isExtendedChar, bool isSidedChar, uin
     iCtxLarge.set(currentToken, c);
   }
 
-  if( isLetter || isNumbers ) {
+  if (isLetter || isNumber) {
     if( wordLen0 == 0 ) { // the beginning of a new word
       if( pC == NEW_LINE && lastLetter == 3 && ppC == '+' ) {
         // correct hyphenation with "+" (book1 from Calgary)

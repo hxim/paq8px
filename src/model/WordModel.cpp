@@ -1,6 +1,77 @@
-#include "WordModel.hpp"
+﻿#include "WordModel.hpp"
+#include "../CharacterNames.hpp"
 
-WordModel::WordModel(Shared* const sh, const uint64_t size) : 
+namespace {
+  constexpr uint32_t pdfKernSpaceThreshold = 100; /**< TJ kerning (1/1000 text space units) above which a word gap is assumed */
+  constexpr uint32_t pdfMaxLookBack = 32;
+
+  inline bool isPdfWhitespace(const uint8_t b) {
+    // PDF spec (ISO 32000-1, Table 1) lists six whitespace characters:
+    return b == SPACE || b == TAB || b == NEW_LINE || b == CARRIAGE_RETURN || b == FORM_FEED || b == 0;
+  }
+
+  /**
+   * Called at the first character of a PDF string: buf(1) is that character, buf(2) is the "(" that opened the string.
+   * Returns the separator to feed to the pdf word model before that character:
+   *  - NEW_LINE for the first string of a TJ array: "[("
+   *  - SPACE when the string is preceded by a kerning value that moves the next glyph to the right by more
+   *    than the threshold: "-250(". (TJ numbers are subtracted from the advance, so only negative values open a gap.)
+   *  - 0 otherwise
+   */
+  template<typename Buf>
+  uint8_t pdfStringSeparator(const Buf &buf, const bool isInArray) {
+    if (!isInArray) {
+      return 0;
+    }
+    uint32_t k = 3; // buf(3): the byte before "("
+    while (k <= pdfMaxLookBack && isPdfWhitespace(buf(k))) {
+      k++;
+    }
+    if (k > pdfMaxLookBack) {
+      return 0;
+    }
+    if (buf(k) == '[') {
+      return NEW_LINE;
+    }
+    // parse a number backwards: [+-]digits[.digits] (the fraction is ignored, large values saturate)
+    uint32_t value = 0, mul = 1, nDigits = 0;
+    bool seenPoint = false;
+    for (; k <= pdfMaxLookBack; k++) {
+      const uint8_t b = buf(k);
+      if (b >= '0' && b <= '9') {
+        if (mul < 1000000) {
+          value += (b - '0') * mul;
+          mul *= 10;
+        } else {
+          value = 999999;
+        }
+        nDigits++;
+      } else if (b == '.' && !seenPoint) {
+        seenPoint = true; // the digits so far were the fraction
+        value = 0;
+        mul = 1;
+      } else {
+        break;
+      }
+    }
+    if (nDigits == 0 || k > pdfMaxLookBack) {
+      return 0;
+    }
+    const bool isNegative = buf(k) == '-';
+    if (isNegative || buf(k) == '+') {
+      k++;
+    }
+    if (k <= pdfMaxLookBack) { // the number must be a separate token
+      const uint8_t b = buf(k);
+      if (!(isPdfWhitespace(b) || b == ')' || b == '[' || b == '>')) {
+        return 0;
+      }
+    }
+    return isNegative && value > pdfKernSpaceThreshold ? SPACE : 0;
+  }
+}
+
+WordModel::WordModel(Shared* const sh, const uint64_t size) :
   shared(sh),
   cm(sh, size, nCM1 + nCM2_TEXT, 64),
   iCtxLarge(18,8),
@@ -61,16 +132,17 @@ void WordModel::mix(Mixer &m) {
         //printf("%c",c1); //debug: print the extracted pdf text
         const bool isExtendedChar = false;
         const uint8_t pC = c4 >> 8;
-        const uint8_t p2C = c4 >> 16;
-        const uint64_t lastnum=infoNormal.lastnumber();
-        const uint64_t lastnums=infoNormal.lastnumbers();
-        // Check whether the character spacing (kerning) in the PDF is greater than 100.
-        // If it is, there is a space between the words.
-        if (pC=='(' && (lastnums&2)==2 && lastnum>100) infoPdf.processChar(isExtendedChar, true, ' '); // Proccess extra char space
-        else if (pC=='(' && p2C=='[') infoPdf.processChar(isExtendedChar, true, 10);                   // Proccess extra char \n
+        const uint8_t ppC = c4 >> 16;
+        if( pC == '(' && ppC != '\\' ) { // first char of a string: restore the word gap / line break the kerning or the TJ array implies
+          INJECT_SHARED_buf
+          const uint8_t separator = pdfStringSeparator(buf, (pdfTextParserState & 2) != 0);
+          if( separator != 0 ) {
+            infoPdf.processChar(isExtendedChar, separator);
+          }
+        }
         infoPdf.processChar(isExtendedChar);
       }
-      infoPdf.predict(0);
+      infoPdf.predict(pdfTextParserState); // can be anything - it has almost no influence
       infoPdf.lineModelSkip();
     } else {
       infoNormal.setParams(isTextBlock);
