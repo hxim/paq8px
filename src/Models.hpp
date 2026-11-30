@@ -4,6 +4,7 @@
 #include "model/Audio16BitModel.hpp"
 #include "model/Audio8BitModel.hpp"
 #include "model/CharGroupModel.hpp"
+#include "model/TableModel.hpp"
 #include "model/ChartModel.hpp"
 #include "model/DmcForest.hpp"
 #include "model/SimilarityModelPair.hpp"
@@ -46,6 +47,7 @@ public:
   auto dmcForest() -> DmcForest&;
   auto similarityModelPair() -> SimilarityModelPair&;
   auto charGroupModel() -> CharGroupModel&;
+  auto tableModel() -> TableModel&;
   auto chartModel() -> ChartModel&;
   auto recordModel() -> RecordModel&;
   auto sparseBitModel() -> SparseBitModel&;

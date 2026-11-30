@@ -15,21 +15,21 @@ public:
       1 +  //bias
       MatchModel::MIXERINPUTS + NormalModel::MIXERINPUTS + SparseMatchModel::MIXERINPUTS +
       SparseModel::MIXERINPUTS_TEXT + SparseBitModel::MIXERINPUTS_TEXT + ChartModel::MIXERINPUTS_TEXT +
-      RecordModel::MIXERINPUTS + CharGroupModel::MIXERINPUTS +
+      RecordModel::MIXERINPUTS + CharGroupModel::MIXERINPUTS + TableModel::MIXERINPUTS +
       TextModel::MIXERINPUTS + WordModel::MIXERINPUTS_TEXT + IndirectModel::MIXERINPUTS_TEXT +
       DmcForest::MIXERINPUTS + NestModel::MIXERINPUTS + XMLModel::MIXERINPUTS +
       (useLSTM ? LstmModelContainer::MIXERINPUTS : 0)
       ,
       MatchModel::MIXERCONTEXTS + NormalModel::MIXERCONTEXTS_PRE + NormalModel::MIXERCONTEXTS_POST + SparseMatchModel::MIXERCONTEXTS +
       SparseModel::MIXERCONTEXTS_TEXT + SparseBitModel::MIXERCONTEXTS + ChartModel::MIXERCONTEXTS +
-      RecordModel::MIXERCONTEXTS + CharGroupModel::MIXERCONTEXTS +
+      RecordModel::MIXERCONTEXTS + CharGroupModel::MIXERCONTEXTS + TableModel::MIXERCONTEXTS +
       TextModel::MIXERCONTEXTS + WordModel::MIXERCONTEXTS + IndirectModel::MIXERCONTEXTS +
       DmcForest::MIXERCONTEXTS + NestModel::MIXERCONTEXTS + XMLModel::MIXERCONTEXTS +
       (useLSTM ? LstmModelContainer::MIXERCONTEXTS : 0)
       ,
       MatchModel::MIXERCONTEXTSETS + NormalModel::MIXERCONTEXTSETS_PRE + NormalModel::MIXERCONTEXTSETS_POST + SparseMatchModel::MIXERCONTEXTSETS +
       SparseModel::MIXERCONTEXTSETS_TEXT + SparseBitModel::MIXERCONTEXTSETS + ChartModel::MIXERCONTEXTSETS +
-      RecordModel::MIXERCONTEXTSETS + CharGroupModel::MIXERCONTEXTSETS +
+      RecordModel::MIXERCONTEXTSETS + CharGroupModel::MIXERCONTEXTSETS + TableModel::MIXERCONTEXTSETS +
       TextModel::MIXERCONTEXTSETS + WordModel::MIXERCONTEXTSETS + IndirectModel::MIXERCONTEXTSETS +
       DmcForest::MIXERCONTEXTSETS + NestModel::MIXERCONTEXTSETS + XMLModel::MIXERCONTEXTSETS +
       (useLSTM ? LstmModelContainer::MIXERCONTEXTSETS : 0)
@@ -78,6 +78,8 @@ public:
     recordModel.mix(*m);
     CharGroupModel& charGroupModel = models->charGroupModel();
     charGroupModel.mix(*m);
+    TableModel& tableModel = models->tableModel();
+    tableModel.mix(*m);
     TextModel& textModel = models->textModel();
     textModel.mix(*m);
     WordModel& wordModel = models->wordModel();

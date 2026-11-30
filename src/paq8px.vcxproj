@@ -312,6 +312,7 @@
     <ClCompile Include="model\AudioModel.cpp" />
     <ClCompile Include="model\BlockModel.cpp" />
     <ClCompile Include="model\CharGroupModel.cpp" />
+    <ClCompile Include="model\TableModel.cpp" />
     <ClCompile Include="model\ChartModel.cpp" />
     <ClCompile Include="model\ContextModel.cpp" />
     <ClCompile Include="model\ContextModelAudio16.cpp" />
@@ -483,6 +484,7 @@
     <ClInclude Include="model\AudioModel.hpp" />
     <ClInclude Include="model\BlockModel.hpp" />
     <ClInclude Include="model\CharGroupModel.hpp" />
+    <ClInclude Include="model\TableModel.hpp" />
     <ClInclude Include="model\ChartModel.hpp" />
     <ClInclude Include="model\ContextModel.hpp" />
     <ClInclude Include="model\ContextModelBlock.hpp" />
