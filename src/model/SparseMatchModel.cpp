@@ -1,22 +1,27 @@
-#include "SparseMatchModel.hpp"
+﻿#include "SparseMatchModel.hpp"
 
-SparseMatchModel::SparseMatchModel(const Shared* const sh, const uint64_t size) : shared(sh), 
-  table(size / sizeof(uint32_t)), 
-  mapL {sh,nLSM,17,64},  /* LargeStationaryMap: Contexts, HashMaskBits, Scale */
+SparseMatchModel::SparseMatchModel(const Shared* const sh, const uint64_t size) : shared(sh),
+  table(size / sizeof(uint32_t)),
+  mapL{ sh,nLSM,17,64 },  /* LargeStationaryMap: Contexts, HashMaskBits, Scale */
   maps{ /* StationaryMap: BitsOfContext, InputBits, Scale=64, Rate=16  */
     {sh,17,4}, {sh,8,1}, {sh,19,1}
   },
-  mask(uint32_t(size / sizeof(uint32_t) - 1)),
-  hashBits(ilog2(mask + 1)) {
-    assert(isPowerOf2(size));
-  }
+  hashBits(ilog2(uint32_t(size / sizeof(uint32_t))))
+{
+  assert(isPowerOf2(size));
+}
 
 void SparseMatchModel::update() {
-  INJECT_SHARED_buf
   // update sparse hashes
-  for( uint32_t i = 0; i < numHashes; i++ ) {
-    uint64_t hash = 0;
-    for( uint32_t j = 0, k = sparse[i].offset + 1; j < sparse[i].minLen; j++, k += sparse[i].stride ) {
+  INJECT_SHARED_blockType
+  const bool isText = isTEXT(blockType);
+  const uint32_t first = isText ? 0 : 1;
+  const uint32_t last = first + numHashes;   // exclusive: 0..1 for TEXT, 1..2 for BIN
+
+  INJECT_SHARED_buf
+  for (uint32_t i = first; i < last; i++) {
+    uint64_t hash = i;
+    for (uint32_t j = 0, k = sparse[i].offset + 1; j < sparse[i].minLen; j++, k++) {
       hash = combine64(hash, static_cast<uint8_t>(buf(k) & sparse[i].bitMask));
     }
     hashes[i] = finalize64(hash, hashBits);
@@ -30,19 +35,17 @@ void SparseMatchModel::update() {
   }
   // or find a new match
   else {
-    for( int i = list.getFirst(); i >= 0; i = list.getNext()) {
+    for (uint32_t i = first; i < last; i++) {   // match search
       index = table[hashes[i]];
       if( index > 0 ) {
         uint32_t offset = sparse[i].offset + 1;
         while( length < sparse[i].minLen && ((buf(offset) ^ buf[index - offset]) & sparse[i].bitMask) == 0 ) {
           length++;
-          offset += sparse[i].stride;
+          offset++;
         }
         if( length >= sparse[i].minLen ) {
           length -= (sparse[i].minLen - 1);
-          index += sparse[i].deletions;
           hashIndex = i;
-          list.moveToFront(i);
           break;
         }
       }
@@ -51,7 +54,7 @@ void SparseMatchModel::update() {
   }
   // update position information in hashtable
   INJECT_SHARED_pos
-  for( uint32_t i = 0; i < numHashes; i++ ) {
+    for (uint32_t i = first; i < last; i++) {   // table update
     table[hashes[i]] = pos;
   }
 
@@ -66,7 +69,7 @@ void SparseMatchModel::update() {
   if( valid ) {
     INJECT_SHARED_c0
     INJECT_SHARED_c4
-    mapL.set(hash(expectedByte, c0, c1, (c4 >> 8) & 0xff, ilog2(length + 1) * numHashes + hashIndex));
+    mapL.set(hash(expectedByte, c0, c4 &0xffff, ilog2(length + 1) * (numHashes + 1) + hashIndex));
     const uint32_t c1ExpectedByte = (c1 << 8) | expectedByte;
     maps[0].set(c1ExpectedByte);
     iCtx8 = c1ExpectedByte;
@@ -85,7 +88,7 @@ void SparseMatchModel::mix(Mixer &m) {
   } else if( valid ) {
     INJECT_SHARED_c1
     INJECT_SHARED_c4
-    mapL.set(hash(expectedByte, c0, c1, (c4 >> 8) & 0xff, ilog2(length + 1) * numHashes + hashIndex));
+    mapL.set(hash(expectedByte, c0, c4 & 0xffff, ilog2(length + 1) * (numHashes + 1) + hashIndex));
     if( bpos == 4 ) {
       maps[0].set(0x10000 | ((expectedByte ^ uint8_t(c0 << 4)) << 8) | c1);
     }
@@ -122,7 +125,4 @@ void SparseMatchModel::mix(Mixer &m) {
       m.add(0);
     }
   }
-
-  m.set((hashIndex << 6) | (bpos << 3) | min(7, length), numHashes * 64);
-  m.set((hashIndex << 11) | (min(7, ilog2(length + 1)) << 8) | (c0 ^ (expectedByte >> (8 - bpos))), numHashes * 2048);
 }

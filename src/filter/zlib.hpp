@@ -1,6 +1,7 @@
-#pragma once
+﻿#pragma once
 
 #include "Filters.hpp"
+#include "../MTFList.hpp"
 #include "../Utils.hpp"
 #include <zlib.h>
 
