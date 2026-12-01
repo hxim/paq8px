@@ -36,6 +36,7 @@ public:
 
   // EMA update for two buffers over a contiguous block (no ring-buffer wrap).
   // Steady-state path; satisfies the SimilarityEmaUpdateFunction signature.
+  // Preconditions: count at most 65536 (indices are tracked in 16 bits), ema_alpha1 and ema_alpha2 1..64.
   static void update_and_find(
     uint16_t* ema_buf1,           // [in/out] 8.8 fixed-point EMA buffer, slow model; length = count
     uint16_t* ema_buf2,           // [in/out] 8.8 fixed-point EMA buffer, fast model; length = count
