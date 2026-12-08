@@ -57,6 +57,89 @@ namespace
       ((buf(1) & 0xFE) == 0xC0 || buf(1) == 0xC4 || (buf(1) >= 0xDB && buf(1) <= 0xFE));
   }
 
+  // Precomputed cosine table: cosTable[k][n] = cos((2*n + 1) * k * pi / 16).
+  // Fixed-point (Q14) 8x8 IDCT with integer arithmetic
+  // For k = 0: alpha0 = 1/sqrt(2) ~ 11585 / 16384
+  // For k > 0: alphaK = 1.0 = 16384 / 16384 
+  // Cosine values cos((2*n + 1) * k * pi / 16) are scaled by 16384 (Q14) via a
+  // integer polynomial approximation on [0, pi/2] (16384 = pi/2 in Q14).
+  /* double pi = 3.14159265358979323846;
+      for (int k = 0; k < 8; ++k) {
+        alpha[k] = (k == 0) ? (1.0 / 1.4142135623730951) : 1.0;  // sqrt(2)
+        for (int n = 0; n < 8; ++n) {
+          c[k][n] = std::cos(((2.0 * n + 1.0) * k * pi) / 16.0);
+        }
+      }
+  */
+  struct IdctTables {
+    static constexpr int FRAC_BITS = 14;
+    static constexpr int SCALE = 1 << FRAC_BITS; // 16384
+    static constexpr int QUAD_PI = 25736;        // round(pi / 2 * 16384)
+    static constexpr int HALF_PI = 51472;        // round(pi * 16384)
+    static constexpr int TWO_PI = 102944;        // round(2 * pi * 16384)
+
+    int c[8][8]{};    // cosine basis: cos((2*n + 1) * k * pi / 16) * 16384
+    int alpha[8]{};   // scale factor: 11585 for k=0, 16384 for k>0
+
+    // sin(x) in Q14 for x in [0, QUAD_PI]
+    static constexpr int sinQ14Pos(int x) {
+      if (x <= 0) {
+        return 0;
+      }
+      if (x >= QUAD_PI) {
+        return SCALE;
+      }
+      const int64_t x64 = x;
+      const int64_t x2 = (x64 * x64) >> FRAC_BITS;
+      const int64_t x3 = (x2 * x64) >> FRAC_BITS;
+      const int64_t x5 = (x3 * x2) >> FRAC_BITS;
+      // 1/6 in Q14 is 2731; 1/120 in Q14 is 137.
+      const int64_t term3 = (x3 * 2731) >> FRAC_BITS;
+      const int64_t term5 = (x5 * 137) >> FRAC_BITS;
+      const int64_t res = x64 - term3 + term5;
+      if (res < 0) {
+        return 0;
+      }
+      if (res > SCALE) {
+        return SCALE;
+      }
+      return static_cast<int>(res);
+    }
+
+    // Integer cos(x) for x in [0, HALF_PI] (Q14 radians).
+    static constexpr int cosQ14HalfPi(int x) {
+      if (x <= QUAD_PI) {
+        return sinQ14Pos(QUAD_PI - x);
+      }
+      return -sinQ14Pos(x - QUAD_PI);
+    }
+
+    constexpr IdctTables() {
+      for (int k = 0; k < 8; ++k) {
+        alpha[k] = (k == 0) ? 11585 : SCALE;
+        for (int n = 0; n < 8; ++n) {
+          // angle = ((2*n + 1) * k * pi / 16):
+          // pi / 16 in Q14 is round(pi / 16 * 16384) = 3217
+          const int64_t rawAngle = static_cast<int64_t>(2 * n + 1) * k * (QUAD_PI / 8);
+          int angle = static_cast<int>(rawAngle % TWO_PI);
+          if (angle < 0) {
+            angle += TWO_PI;
+          }
+          if (angle <= HALF_PI) {
+            c[k][n] = cosQ14HalfPi(angle);
+          }
+          else if (angle <= QUAD_PI * 3) {
+            c[k][n] = -cosQ14HalfPi(angle - HALF_PI * 2);
+          }
+          else {
+            c[k][n] = cosQ14HalfPi(TWO_PI - angle);
+          }
+        }
+      }
+    }
+  };
+  constexpr IdctTables idctTables{};
+
 } // namespace
 
 JpegModel::JpegModel(Shared* const sh, const MixerFactory* const mf, const uint64_t size) :
@@ -65,10 +148,11 @@ JpegModel::JpegModel(Shared* const sh, const MixerFactory* const mf, const uint6
   sMap(sh, nSM, 27, 3, 86), /* NumContexts, BitsOfMemory (2^27 bytes = 128 MiB), InputBits, Scale */
   sm(sh, N, 256, 1023, StateMapType::BitHistory),
   smx(sh, 1, 256 * 256, 1023, StateMapType::Generic),
-  apm1(sh, 0x20000, 18, 1023),
-  apm2(sh, 0x4000, 20, 1023), apm3(sh, 0x4000, 21, 1023), apm4(sh, 0x4000, 22, 1023), apm5(sh, 0x4000, 23, 1023),
-  apm6(sh, 0x4000, 20, 1023), apm7(sh, 0x4000, 21, 1023), apm8(sh, 0x4000, 22, 1023), apm9(sh, 0x4000, 23, 1023), apm10(sh, 0x4000, 24, 1023),
-  apm11(sh, 0x8000, 22, 1023), apm12(sh, 0x8000, 22, 1023), apm13(sh, 0x8000, 22, 1023), apm14(sh, 0x8000, 22, 1023),
+  apm0(sh, 0x10000, 17, 1023),
+  apm1(sh, 0x20000, 17, 1023),
+  apm2(sh, 0x4000, 16, 1023), apm3(sh, 0x4000, 17, 1023), apm4(sh, 0x4000, 16, 1023), apm5(sh, 0x4000, 19, 1023),
+  apm6(sh, 0x4000, 16, 1023), apm7(sh, 0x4000, 17, 1023), apm8(sh, 0x4000, 16, 1023), apm9(sh, 0x4000, 19, 1023), apm10(sh, 0x4000, 18, 1023),
+  apm11(sh, 0x8000, 16, 1023), apm12(sh, 0x8000, 16, 1023), apm13(sh, 0x8000, 16, 1023), apm14(sh, 0x8000, 16, 1023),
   shared(sh) {
   // The inner mixer. It combines the bit history contexts and the stationary
   // maps into one prediction, which the APMs in mix() then refine.
@@ -128,6 +212,89 @@ void JpegModel::loadStandardHuffmanTables() {
     }
   }
   images[idx].htSize = 4;
+}
+
+void JpegModel::decodeBlockPixels(const int mcuBlockIdx, const int q, const int blockStartIdx, const int knownCoeffs) {
+  if (mcuBlockIdx < 0 || mcuBlockIdx >= 10) {
+    return;
+  }
+  const uint8_t* const qt = images[idx].qTable;
+  const int clampedKnown = knownCoeffs < 0 ? 0 : (knownCoeffs > 64 ? 64 : knownCoeffs);
+
+  // Dequantize available zigzag coefficients [0..clampedKnown-1] into 8x8
+  // frequency grid [v][u] (remaining positions are 0 for partial blocks).
+  int64_t freq[8][8]{};
+  for (int zz = 0; zz < clampedKnown; ++zz) {
+    const int u = zzu[zz];
+    const int v = zzv[zz];
+    const int64_t coeff = static_cast<int64_t>(cBuf2[blockStartIdx + zz]);
+    const int64_t qStep = static_cast<int64_t>(qt[q + zz] + 1);
+    freq[v][u] = coeff * qStep;
+  }
+
+  // Horizontal 1D IDCT (over u -> x).
+  // Each term is (alpha[u] * freq[v][u] * c[u][x]) >> 14, then * 0.5 (-> >> 1).
+  int64_t horiz[8][8]{};
+  for (int v = 0; v < 8; ++v) {
+    for (int x = 0; x < 8; ++x) {
+      int64_t sum = 0;
+      for (int u = 0; u < 8; ++u) {
+        if (freq[v][u] != 0) {
+          const int64_t prod = (freq[v][u] * idctTables.alpha[u]) >> IdctTables::FRAC_BITS;
+          sum += (prod * idctTables.c[u][x]) >> IdctTables::FRAC_BITS;
+        }
+      }
+      horiz[v][x] = sum >> 1; //(sum >= 0) ? ((sum + 1) >> 1) : -(((-sum) + 1) >> 1);
+    }
+  }
+
+  // Vertical 1D IDCT (over v -> y) + level shift (+128) + clamp [0..255].
+  DecodedBlock& blk = decodedBlocks[mcuBlockIdx];
+  int64_t sumPx = 0;
+  int64_t sumDx = 0;
+  int64_t sumDy = 0;
+  int sumLeft = 0;
+  int sumTop = 0;
+
+  for (int y = 0; y < 8; ++y) {
+    for (int x = 0; x < 8; ++x) {
+      int64_t sum = 0;
+      for (int v = 0; v < 8; ++v) {
+        if (horiz[v][x] != 0) {
+          const int64_t prod = (horiz[v][x] * idctTables.alpha[v]) >> IdctTables::FRAC_BITS;
+          sum += (prod * idctTables.c[v][y]) >> IdctTables::FRAC_BITS;
+        }
+      }
+      const int64_t idctVal = sum >> 1;
+      const int rounded = static_cast<int>(idctVal + (idctVal >= 0 ? 0 : 0));
+      const int val = std::clamp(rounded + 128, 0, 255);
+      blk.px[y * 8 + x] = static_cast<uint8_t>(val);
+      sumPx += val;
+      if (x == 0) {
+        sumLeft += val;
+      }
+      if (y == 0) {
+        sumTop += val;
+      }
+      if (x > 0) {
+        sumDx += abs(val - static_cast<int>(blk.px[y * 8 + (x - 1)]));
+      }
+      if (y > 0) {
+        sumDy += abs(val - static_cast<int>(blk.px[(y - 1) * 8 + x]));
+      }
+    }
+  }
+
+  blk.mean = static_cast<int>(sumPx >> 6);
+  blk.gradX = static_cast<int>(sumDx / 56);
+  blk.gradY = static_cast<int>(sumDy / 56);
+  blk.valid = (clampedKnown == 64);
+
+  curPxMean = blk.mean;
+  curPxGradX = blk.gradX;
+  curPxGradY = blk.gradY;
+  curPxLeftEdge = sumLeft >> 3;
+  curPxTopEdge = sumTop >> 3;
 }
 
 int JpegModel::extrapolateDct(const int zz2, const int q, const uint32_t avail) const {
@@ -407,6 +574,56 @@ void JpegModel::updatePredictions() {
   }
 }
 
+// SOF sampling factors into HVss in {1, 2, 4}:
+//   1: invalid / missing SOF or fallback
+//   2: single component, grayscale, uniform sampling (4:4:4, 4:2:2, 4:4:0 ?)
+//   4: both horizontal & vertical subsampling (4:2:0)
+int JpegModel::computeHVss(const RingBuffer<uint8_t>& buf, uint32_t sofPos) {
+  if (sofPos == 0) {
+    return 1;
+  }
+  const int nf = buf[sofPos + 9];
+  if (nf <= 1) {
+    return 2;   // gray
+  }
+
+  const int h0 = buf[sofPos + 11] >> 4;
+  const int v0 = buf[sofPos + 11] & 0x0F;
+  if (h0 <= 0 || v0 <= 0) {
+    return 1;
+  }
+
+  bool allSame = true;
+  bool halfH = false;
+  bool halfV = false;
+
+  for (int j = 1; j < nf; ++j) {
+    const int hv = buf[sofPos + 3 * j + 11];
+    const int hj = hv >> 4;
+    const int vj = hv & 0x0F;
+    if (hj != h0 || vj != v0) {
+      allSame = false;
+    }
+    if (hj * 2 == h0) {
+      halfH = true;
+    }
+    if (vj * 2 == v0) {
+      halfV = true;
+    }
+  }
+
+  if (allSame) {
+    return 2;
+  }
+  if (halfH && halfV) {
+    return 4;
+  }
+  if (halfH) {
+    return 2;
+  }
+  return 1;
+}
+
 JpegResult JpegModel::update() {
 
   // Train the bit histories used for the previous prediction with the actual
@@ -507,7 +724,16 @@ JpegResult JpegModel::update() {
       rs = -1;
       memset(&huf[0], 0, huf.size() * sizeof(HUF));
       memset(&pred[0], 0, pred.size() * sizeof(int));
+      memset(&scanRole[0], 0, sizeof(scanRole));
       resetPos = resetLen = 0;
+      for (int b = 0; b < 10; ++b) {
+        decodedBlocks[b].valid = false;
+      }
+      curPxMean = 128;
+      curPxGradX = 0;
+      curPxGradY = 0;
+      curPxLeftEdge = 128;
+      curPxTopEdge = 128;
     }
 
     // Detect the end of the JPEG: a marker in the data other than RSTx or
@@ -628,6 +854,7 @@ JpegResult JpegModel::update() {
 
   {
     if (pos == images[idx].data && bpos == 1) {
+      HVss = computeHVss(buf, images[idx].sof);
       // Build the Huffman tables.
       // huf[Tc][Th][m] = smallest code of length m+1, largest + 1, position of the symbols
       for (uint32_t i = 0; i < images[idx].htSize; ++i) {
@@ -684,9 +911,12 @@ JpegResult JpegModel::update() {
       for (int j = 0; j < nf; ++j) {
         hmaxFrame = max(hmaxFrame, buf[images[idx].sof + 3 * j + 11] >> 4);
       }
+      memset(&scanRole[0], 0, sizeof(scanRole));
       for (int i = 0; i < ns; ++i) {
         for (int j = 0; j < nf; ++j) {
           if (buf[images[idx].sos + 2 * i + 5] == buf[images[idx].sof + 3 * j + 10]) { // Cs == c ?
+            // 0 = Luma, 1 = Chroma1, 2 = Chroma2, 3 = Other
+            scanRole[i] = static_cast<uint8_t>(j < 3 ? j : 3);
             int hv = buf[images[idx].sof + 3 * j + 11]; // sampling factors H and V, packed
             if (hv >> 4 > hmax) {
               hmax = hv >> 4;
@@ -737,6 +967,15 @@ JpegResult JpegModel::update() {
       }
       else {
         width = (width - 1) / (hmax * 8) + 1; // in MCUs
+      }
+
+      if (oldwidth != width && idx == 0) {
+          oldwidth = width;
+          t.reset();
+          apm0.reset(), apm1.reset(), apm2.reset(), apm3.reset(), apm4.reset();
+          apm5.reset(), apm6.reset(), apm7.reset(), apm8.reset(), apm9.reset();
+          apm10.reset(), apm11.reset(), apm12.reset(), apm13.reset(), apm14.reset();
+          sMap.reset();
       }
       JASSERT(width > 0)
 
@@ -823,6 +1062,9 @@ JpegResult JpegModel::update() {
         if (huffSize + (rs & 15) == huffBits) { // the symbol is complete
           rs1 = rs;
           int ex = 0; // the value given by the extra bits
+          const int activeBlockIdx = static_cast<int>(mcuPos >> 6);
+          const int qTab = 64 * images[idx].qMap[activeBlockIdx];
+          bool blockCompleted = false;
           if ((mcuPos & 63) != 0) { // AC
             if (rs == 0) { // end of block
               mcuPos = (mcuPos + 63) & 0xFFFFFFC0;
@@ -834,6 +1076,7 @@ JpegResult JpegModel::update() {
                 cPos++;
                 first = false;
               }
+              blockCompleted = true;
             }
             else { // r zeros, then a value given by s extra bits (nonzero, except for ZRL)
               // The value is negative if the first extra bit is 0.
@@ -855,6 +1098,9 @@ JpegResult JpegModel::update() {
               coefficientBuffer.set(cPos, (s << 4) | (huffCode << 2 >> s & 3U) | 12);
               cPos++;
               sSum += s;
+              if ((mcuPos & 63) == 0) {
+                blockCompleted = true;
+              }
             }
           }
           else { // DC: the symbol is s alone (rs < 12)
@@ -888,6 +1134,15 @@ JpegResult JpegModel::update() {
               sSum2 = sSum1;
             }
             sSum = rs;
+          }
+          if (blockCompleted) {
+            decodeBlockPixels(activeBlockIdx, qTab, cPos - 64, 64);
+          }
+          else {
+            const int knownInBlock = static_cast<int>(mcuPos & 63);
+            if (knownInBlock > 0 && knownInBlock <= 64) {
+              decodeBlockPixels(activeBlockIdx, qTab, cPos - knownInBlock, knownInBlock);
+            }
           }
           JASSERT(mcuPos <= static_cast<uint32_t>(mcuSize))
           if (mcuPos >= static_cast<uint32_t>(mcuSize)) {
@@ -923,6 +1178,7 @@ JpegResult JpegModel::update() {
   // check below tests against buf(1). So the two checks only differ when
   // bpos == 0.
   if (buf(1) == FF) { // byte stuffing or marker
+    miss = 0;
     return setResult(JpegResult::Special);
   }
   if (resetLen > 0 && resetLen == column + row * width - resetPos && mcuPos == 0 && huffCode == (1u << huffBits) - 1u) {
@@ -937,8 +1193,9 @@ JpegResult JpegModel::update() {
   //////////////////////////////////////////////////////////////////////////////
 
   comp = color[mcuPos >> 6];
+  const uint8_t role = scanRole[comp];
   coef = (mcuPos & 63) | comp << 6;
-  hc = (huffCode * 4 + static_cast<uint32_t>((mcuPos & 63) == 0) * 2 + static_cast<uint32_t>(comp == 0)) | 1u << (huffBits + 2);
+  hc = (huffCode * 4 + static_cast<uint32_t>((mcuPos & 63) == 0) * 2 + static_cast<uint32_t>(role == 0)) | 1u << (huffBits + 2);
   firstCol = column == 0 && static_cast<uint32_t>(blockW[mcuPos >> 6]) > mcuPos;
   zu = zzu[mcuPos & 63];
   zv = zzv[mcuPos & 63];
@@ -955,7 +1212,7 @@ JpegResult JpegModel::update() {
   // of contexts with each bit, without any gain.
   symKey = rs < 0 ? hc
     : 0x80000000u | rs << 8 | e << 4 | (e != 0 ? (huffCode >> (e - 1)) & 1 : 0) << 2
-    | static_cast<uint32_t>((mcuPos & 63) == 0) << 1 | static_cast<uint32_t>(comp == 0);
+    | static_cast<uint32_t>((mcuPos & 63) == 0) << 1 | static_cast<uint32_t>(role == 0);
 
   // During a run of zeros, the bits belong to the coefficient r positions after
   // mcuPos, and alAdv[] and alLcp[] describe that one.
@@ -1006,7 +1263,7 @@ JpegResult JpegModel::update() {
   shared->State.JPEG.state = 1 + (
     predBits << 10 | // 2 bits
     symClass << 2 |  // 8 bits, also tells the phase
-    static_cast<uint32_t>(comp == 0) << 1 |
+    static_cast<uint32_t>(role == 0) << 1 |
     static_cast<uint32_t>(zu + zv < 5)
     ); // 1 + (0..4095)
 
@@ -1031,6 +1288,24 @@ void JpegModel::mix(Mixer& m) {
   if (++hbCount > 2 || huffBits == 0) {
     hbCount = 0;
   }
+  // Spatial pixel features (from current partial/completed block and prior block)
+  // The contexts of these values need more tuning.
+  const int curBlkIdx = static_cast<int>(mcuPos >> 6);
+  const int role = static_cast<int>(scanRole[comp]); // 0: Luma, 1: Chroma1, 2: Chroma2, 3: Other
+  const int isLuma = static_cast<int>(role == 0);
+  const int pxLogMean = signedLog(curPxMean - 128);
+  const int westPx = (curBlkIdx > 0 && decodedBlocks[curBlkIdx - 1].valid)
+                   ? static_cast<int>(decodedBlocks[curBlkIdx - 1].px[3 * 8 + 7])
+                   : 128;
+  const int northPx = (curBlkIdx > 0 && decodedBlocks[curBlkIdx - 1].valid)
+                    ? static_cast<int>(decodedBlocks[curBlkIdx - 1].px[7 * 8 + 3])
+                    : 128;
+  const int edgeJumpX = abs(curPxLeftEdge - westPx) >> 4;
+  const int edgeJumpY = abs(curPxTopEdge - northPx) >> 4;
+  const int texRatio = ((curPxGradX + 1) << 4) / (curPxGradY + 1);
+  const int prevBlockPx = decodedBlocks[curBlkIdx].valid
+                        ? static_cast<int>(decodedBlocks[curBlkIdx].px[((zv & 7) << 3) | (zu & 7)])
+                        : 128;
   if (hbCount == 0) {
     uint64_t n = static_cast<uint64_t>(hc) * 64;
     int i = 0;
@@ -1044,44 +1319,44 @@ void JpegModel::mix(Mixer& m) {
     //k++; if (k == skip); else cxt[i++] = ...
 
     cxt[i++] = hash(n + 1, hc);
-    cxt[i++] = hash(n + 2, coef, advPred[2] / 12 + (runPred[2] << 8), sSum2 >> 6, prevCoef / 72);
-    cxt[i++] = hash(n + 3, coef, advPred[0] / 12 + (runPred[0] << 8), sSum2 >> 6, prevCoef / 72);
+    cxt[i++] = hash(n + 2, coef, advPred[2] / 12 + (runPred[2] << 8), sSum2 >> 6, prevCoef / (72 / HVss));
+    cxt[i++] = hash(n + 3, coef, advPred[0] / 12 + (runPred[0] << 8), sSum2 >> 6, prevCoef / (72 / HVss));
     //cxt[i++] = hash(n + 4, coef, advPred[1] / 11 + (runPred[1] << 8), sSum2 >> 6); //weak
     //cxt[i++] = hash(n + 5, rs1, advPred[2] / 7, runPred[5] / 2, prevCoef / 10); //weak
-    cxt[i++] = hash(n + 6, rs1, advPred[0] / 7, runPred[3] / 2, prevCoef / 10); //weak
+    //cxt[i++] = hash(n + 6, rs1, advPred[0] / 7, runPred[3] / 2, prevCoef / 10); //weak
     cxt[i++] = hash(n + 7, rs1, advPred[1] / 11, runPred[4]);
     cxt[i++] = hash(n + 8, advPred[2] / 14, runPred[2], advPred[0] / 14, runPred[0]);
     cxt[i++] = hash(n + 9, coefficientBuffer[cPos - blockN[mcuPos >> 6]] >> 4, advPred[3] / 17, runPred[1], runPred[5]); //weak
     cxt[i++] = hash(n + 10, coefficientBuffer[cPos - blockW[mcuPos >> 6]] >> 4, advPred[3] / 17, runPred[1], runPred[3]);
-    cxt[i++] = hash(n + 11, lcp[0] / 22, lcp[1] / 22, advPred[1] / 7, runPred[1]);
-    cxt[i++] = hash(n + 12, lcp[0] / 22, lcp[1] / 22, mcuPos & 63, lcp[4] / 30);
-    cxt[i++] = hash(n + 13, zu / 2, lcp[0] / 13, lcp[2] / 30, prevCoef / 40 + ((prevCoef2 / 28) << 20));
-    cxt[i++] = hash(n + 14, zv / 2, lcp[1] / 13, lcp[3] / 30, prevCoef / 40 + ((prevCoef2 / 28) << 20));
-    cxt[i++] = hash(n + 15, rs1, prevCoef / 42, prevCoef2 / 34, lcp[0] / 60, lcp[2] / 14, lcp[1] / 60, lcp[3] / 14); // strong
+    cxt[i++] = hash(n + 11, lcp[0] / (22 / HVss), lcp[1] / (22 / HVss), advPred[1] / 7, runPred[1]);
+    cxt[i++] = hash(n + 12, lcp[0] / (22 / HVss), lcp[1] / (22 / HVss), mcuPos & 63, lcp[4] / (30 / HVss));
+    cxt[i++] = hash(n + 13, zu / 2, lcp[0] / 13, lcp[2] / (HVss > 2 ? 10 : 30), prevCoef / (40 / HVss) + ((prevCoef2 / 28) << 20));
+    cxt[i++] = hash(n + 14, zv / 2, lcp[1] / 13, lcp[3] / (HVss > 2 ? 10 : 30), prevCoef / (40 / HVss) + ((prevCoef2 / 28) << 20));
+    cxt[i++] = hash(n + 15, rs1, prevCoef / 42, prevCoef2 / 34, lcp[0] / (HVss > 2 ? 12 : 60), lcp[2] / 14, lcp[1] / (HVss > 2 ? 12 : 60), lcp[3] / 14); // strong
     cxt[i++] = hash(n + 16, mcuPos & 63, column >> 1);  // strong
-    cxt[i++] = hash(n + 17, column >> 3, min(5 + 2 * (comp == 0), zu + zv), lcp[0] / 10, lcp[2] / 40, lcp[1] / 10, lcp[3] / 40);  // strong
-    cxt[i++] = hash(n + 18, sSum >> 3, mcuPos & 63);
+    cxt[i++] = hash(n + 17, column >> 3, min(5 + 2 * isLuma, zu + zv), lcp[0] / 10, lcp[2] / (HVss > 2 ? 20 : 40), lcp[1] / 10, lcp[3] / (HVss > 2 ? 20 : 40));  // strong
+    cxt[i++] = hash(n + 18, sSum >> 3, mcuPos & 63, pxLogMean);
     cxt[i++] = hash(n + 19, rs1, mcuPos & 63, runPred[1]);
-    cxt[i++] = hash(n + 20, coef, sSum2 >> 5, advPred[3] / 30, comp != 0 ? hash(n + prevCoef / 22, prevCoef2 / 50) : sSum / ((mcuPos & 0x3F) + 1));
-    cxt[i++] = hash(n + 21, lcp[0] / 40, lcp[1] / 40, advPred[1] / 28, comp != 0 ? prevCoef / 40 + ((prevCoef2 / 40) << 20) : lcp[4] / 22, min(7, zu + zv), sSum / (2 * (zu + zv) + 1)); // very strong
-    cxt[i++] = hash(n + 22, zv, coefficientBuffer[cPos - blockN[mcuPos >> 6]], advPred[2] / 28, runPred[2]); // strong
-    cxt[i++] = hash(n + 23, zu, coefficientBuffer[cPos - blockW[mcuPos >> 6]], advPred[0] / 28, runPred[0]); // strong
-    cxt[i++] = hash(n + 24, advPred[2] / 7, runPred[2]);//weak
+    cxt[i++] = hash(n + 20, coef, sSum2 >> 5, advPred[3] / 30, !isLuma ? hash(n + prevCoef / 22, prevCoef2 / 50) : sSum / ((mcuPos & 0x3F) + 1));
+    cxt[i++] = hash(n + 21, lcp[0] / 40, lcp[1] / 40, advPred[1] / 28, !isLuma ? prevCoef / 40 + ((prevCoef2 / 40) << 20) : lcp[4] / 22, min(7, zu + zv), sSum / (2 * (zu + zv) + 1)); // very strong
+    cxt[i++] = hash(n + 22, HVss > 1 ? ((zv << 8) | zu): zv, coefficientBuffer[cPos - blockN[mcuPos >> 6]], advPred[2] / 28, runPred[2], lcp[1] / 14, advPred[0] / 28, runPred[0], lcp[4] / 14); // strong
+    cxt[i++] = hash(n + 23, HVss > 1 ? ((zv << 8) | zu): zv, coefficientBuffer[cPos - blockW[mcuPos >> 6]], advPred[0] / 28, runPred[0], lcp[1] / 14, advPred[0] / 28, runPred[0], lcp[4] / 14); // strong
+    //cxt[i++] = hash(n + 24, advPred[2] / 7, runPred[2]);//weak
     cxt[i++] = hash(n + 24, advPred[0] / 7, runPred[0]);
-    cxt[i++] = hash(n + 24, advPred[1] / 7, runPred[1]);//weak
-    cxt[i++] = hash(n + 25, zv, lcp[1] / 14, advPred[2] / 16, runPred[5]); // strong
-    cxt[i++] = hash(n + 26, zu, lcp[0] / 14, advPred[0] / 16, runPred[3]); // strong
-    cxt[i++] = hash(n + 27, lcp[0] / 14, lcp[1] / 14, advPred[3] / 16); //weak
+    //cxt[i++] = hash(n + 24, advPred[1] / 7, runPred[1]);//weak
+    cxt[i++] = hash(n + 25, HVss > 1 ? ((zv << 8) | zu) : zv, lcp[1] / 14, advPred[2] / 16, runPred[5]); // strong
+    cxt[i++] = hash(n + 26, HVss > 1 ? ((zv << 8) | zu) : zv, lcp[0] / 14, advPred[0] / 16, runPred[3]); // strong
+    cxt[i++] = hash(n + 27, lcp[0] / 14, lcp[1] / 14, pxLogMean); //weak
     cxt[i++] = hash(n + 28, coef, prevCoef / 10, prevCoef2 / 20);
     cxt[i++] = hash(n + 29, coef, sSum >> 2, prevCoefRs);
-    cxt[i++] = hash(n + 30, coef, advPred[1] / 17, lcp[(zu < zv)] / 24, lcp[2] / 20, lcp[3] / 24); // very strong also for MJPEG files
-    cxt[i++] = hash(n + 31, coef, advPred[3] / 11, lcp[(zu < zv)] / 50, lcp[2 + 3 * (zu * zv > 1)] / 50, lcp[3 + 3 * static_cast<uint64_t>(zu * zv > 1)] / 50);
-    cxt[i++] = hash(n + 32, hc, advPred[3] / 13, prevCoef / 11, (zu + zv < 4));//weak
-    cxt[i++] = hash(n + 32, hc, advPred[2] / 13, prevCoef / 11, (zu + zv < 4));//weak
+    cxt[i++] = hash(n + 30, coef, advPred[2] / 17, lcp[(zu < zv)] / 24, lcp[2] / 20, lcp[3] / 24); // very strong also for MJPEG files
+    cxt[i++] = hash(n + 31, coef, advPred[3] / 11, lcp[(zu < zv)] / 50, lcp[2 + 3 * (zu * zv > 1)] / (HVss > 2 ? 10: 50), lcp[3 + 3 * static_cast<uint64_t>(zu * zv > 1)] / (HVss > 2 ? 10 : 50));
+    //cxt[i++] = hash(n + 32, hc, advPred[3] / 13, prevCoef / 11, (zu + zv < 4));//weak
+    //cxt[i++] = hash(n + 32, hc, advPred[2] / 13, prevCoef / 11, (zu + zv < 4));//weak
     //cxt[i++] = hash(n + 32, hc, advPred[1] / 13, prevCoef / 11, static_cast<int>(zu + zv < 4));//weak
     //cxt[i++] = hash(n + 33, hc, advPred[1] / 13, prevCoef2 / 20, prevCoefRs);//weak
     cxt[i++] = hash(n + 34, hc, advPred[2] / 13, prevCoef / 40 + ((prevCoef2 / 40) << 20), prevCoefRs);
-    cxt[i++] = hash(n + 35, hc, advPred[0] / 13, prevCoef / 40 + ((prevCoef2 / 40) << 20), (zu + zv < 4));//weak
+    //cxt[i++] = hash(n + 35, hc, advPred[0] / 13, prevCoef / 40 + ((prevCoef2 / 40) << 20), (zu + zv < 4));//weak
     cxt[i++] = hash(n + 36, prevCoef2, prevCoefRs);//weak except for MJPEGs
     cxt[i++] = hash(n + 37, hc, runPred[0] / 13, prevCoef / 11, (zu + zv < 4));
     //cxt[i++] = hash(n + 38, hc, advPred[2] / 7, runPred[2]); //weak
@@ -1091,7 +1366,23 @@ void JpegModel::mix(Mixer& m) {
     cxt[i++] = hash(n + 42, hc, lcp[0] / 12, lcp[1] / 12, mcuPos & 63, lcp[4] / 10); // strong for MJPEG files
     cxt[i++] = hash(n + 43, hc, zu / 2, prevCoef / 40 + ((prevCoef2 / 28) << 20));
     cxt[i++] = hash(n + 44, hc, zv / 2, prevCoef / 40 + ((prevCoef2 / 28) << 20));
-    cxt[i++] = hash(n + 45, hc, column >> 3, min(5 + 2 * (comp == 0), zu + zv), prevCoef / 40 + ((prevCoef2 / 28) << 20));
+    cxt[i++] = hash(n + 45, hc, column >> 3, min(5 + 2 * isLuma, zu + zv), prevCoef / 40 + ((prevCoef2 / 28) << 20));
+    cxt[i++] = hash(n + 6, coef, advPred[0] / 11,
+                           lcp[(zu < zv)] /  (HVss > 2 ? 10 : (HVss > 1 ? 25 : 50)),
+                           lcp[2 + 3 * (zu * zv > 1)] / (HVss > 2 ? 10 : (HVss > 1 ? 25 : 50)),
+                           lcp[3 + 3 * (zu * zv > 1)] / (HVss > 2 ? 10 : (HVss > 1 ? 25 : 50)) ); // art
+    
+    //
+    cxt[i++] = hash(n + 24, hc,  pxLogMean / 24, mcuPos & 63);
+    cxt[i++] = hash(n + 47, coef,  edgeJumpX, edgeJumpY, static_cast<int>(firstCol));
+    cxt[i++] = hash(n + 32, hc,  min(31, texRatio), zu, zv);
+    cxt[i++] = hash(n + 48, coef,  prevBlockPx >> 4, advPred[1] / 14);
+        
+    const auto& curBlk = decodedBlocks[curBlkIdx];
+    const int pxHere = static_cast<int>(curBlk.px[((zv & 7) << 3) | (zu & 7)]);
+    const int pxLeft = (zu > 0) ? static_cast<int>(curBlk.px[((zv & 7) << 3) | ((zu - 1) & 7)]) : pxHere;
+    const int pxUp   = (zv > 0) ? static_cast<int>(curBlk.px[(((zv - 1) & 7) << 3) | (zu & 7)]) : pxHere;
+    cxt[i++] = hash(n + 35, coef, pxHere >> 4, (pxHere - pxLeft) >> 3, (pxHere - pxUp) >> 3);
 
     assert(i == N);
   }
@@ -1137,37 +1428,41 @@ void JpegModel::mix(Mixer& m) {
   if (hbCount == 0) {
     const uint64_t h = hc >> 2; // drop the DC/AC and luma flags
     int j = 0;
-
+    // Combine with one in cxt (same) ?s
+    const auto& curBlk = decodedBlocks[curBlkIdx];
+    const int pxHere = static_cast<int>(curBlk.px[((zv & 7) << 3) | (zu & 7)]);
+    const int pxLeft = (zu > 0) ? static_cast<int>(curBlk.px[((zv & 7) << 3) | ((zu - 1) & 7)]) : pxHere;
+    const int pxUp   = (zv > 0) ? static_cast<int>(curBlk.px[(((zv - 1) & 7) << 3) | (zu & 7)]) : pxHere;
     // For tuning:
     //int skip = (int)shared->tuning_param;
     //int k = 0;
     //k++; if (k == skip); else sMap[j++].set ...
-
+    const int pxLuma = isLuma ? curPxMean >> 4  : 0;  // Needs more tuning
     // === DCT extrapolation x coefficient position ===
-    sMap.set(j++, hash(h, coef, advPred[0] / 11));
+    sMap.set(j++, hash(h, coef, advPred[0] / 11, pxLuma));
     //sMap.set(j++, hash(h, coef, advPred[1] / 11)); //weak
-    sMap.set(j++, hash(h, coef, advPred[2] / 11));
+    sMap.set(j++, hash(h, coef, advPred[2] / 11, pxLuma));
     //sMap.set(j++, hash(h, coef, advPred[3] / 11)); //weak
 
     // === extrapolation of the next positions x coefficient position ===
-    sMap.set(j++, hash(h, coef, advPred1[0] / 11));
-    sMap.set(j++, hash(h, coef, advPred1[1] / 11));
-    sMap.set(j++, hash(h, coef, advPred1[2] / 11));
-    sMap.set(j++, hash(h, coef, advPred2[0] / 11)); //strong
+    sMap.set(j++, hash(h, coef, advPred1[0] / 11, pxLuma));
+    sMap.set(j++, hash(h, coef, advPred1[1] / 11, pxLuma));
+    sMap.set(j++, hash(h, coef, advPred1[2] / 11, pxLuma));
+    sMap.set(j++, hash(h, coef, advPred2[0] / 11, pxLuma)); //strong
     //sMap.set(j++, hash(h, coef, advPred2[1] / 11)); //weak
-    sMap.set(j++, hash(h, coef, advPred2[2] / 11));
+    sMap.set(j++, hash(h, coef, advPred2[2] / 11, pxLuma));
     //sMap.set(j++, hash(h, coef, advPred3[2] / 11)); //weak
     sMap.set(j++, hash(h, coef, advPred1[2] / 11, advPred2[2] / 11));
     sMap.set(j++, hash(h, advPred[2] / 11, advPred1[2] / 11));
 
     // === in-block neighbours x coefficient position ===
-    sMap.set(j++, hash(h, coef, lcp[0] / 7));
-    sMap.set(j++, hash(h, coef, lcp[1] / 7));
-    sMap.set(j++, hash(h, coef, lcp[2] / 7));
-    sMap.set(j++, hash(h, coef, lcp[3] / 7));
-    sMap.set(j++, hash(h, coef, lcp[4] / 7));
-    sMap.set(j++, hash(h, coef, lcp[5] / 7));
-    sMap.set(j++, hash(h, coef, lcp[6] / 7));
+    sMap.set(j++, hash(h, coef, lcp[0] / 7, pxLuma));
+    sMap.set(j++, hash(h, coef, lcp[1] / 7, pxLuma));
+    sMap.set(j++, hash(h, coef, lcp[2] / 7, pxLuma));
+    sMap.set(j++, hash(h, coef, lcp[3] / 7, pxLuma));
+    sMap.set(j++, hash(h, coef, lcp[4] / 7, pxLuma));
+    sMap.set(j++, hash(h, coef, lcp[5] / 7, pxLuma));
+    sMap.set(j++, hash(h, coef, lcp[6] / 7, pxLuma));
 
     // === pairs of in-block neighbours ===
     sMap.set(j++, hash(h, lcp[0] / 14, lcp[1] / 14));
@@ -1201,13 +1496,13 @@ void JpegModel::mix(Mixer& m) {
     sMap.set(j++, hash(h, advPred2[2] / 17, runPred[0], runPred[2]));
 
     // === extrapolation x in-block neighbour ===
-    sMap.set(j++, hash(h, advPred[1] / 12, lcp[0] / 12)); //strong
-    sMap.set(j++, hash(h, advPred[0] / 12, lcp[1] / 12)); //strong
-    sMap.set(j++, hash(h, advPred[2] / 12, lcp[0] / 12));
-    sMap.set(j++, hash(h, advPred[2] / 12, lcp[1] / 12)); //strong
+    sMap.set(j++, hash(h, advPred[1] / 12, lcp[0] / 12, pxLuma)); //strong
+    sMap.set(j++, hash(h, advPred[0] / 12, lcp[1] / 12, pxLuma)); //strong
+    sMap.set(j++, hash(h, advPred[2] / 12, lcp[0] / 12, pxLuma));
+    sMap.set(j++, hash(h, advPred[2] / 12, lcp[1] / 12, pxLuma)); //strong
     //sMap.set(j++, hash(h, advPred[3] / 12, lcp[0] / 12)); //weak
-    sMap.set(j++, hash(h, advPred[1] / 12, lcp[2] / 12));
-    sMap.set(j++, hash(h, advPred[0] / 12, lcp[3] / 12));
+    sMap.set(j++, hash(h, advPred[1] / 12, lcp[2] / 12, pxLuma));
+    sMap.set(j++, hash(h, advPred[0] / 12, lcp[3] / 12, pxLuma));
 
     // === extrapolation x the same coefficient in other components ===
     sMap.set(j++, hash(h, advPred[0] / 16, prevCoef / 42)); //strong
@@ -1227,13 +1522,13 @@ void JpegModel::mix(Mixer& m) {
     sMap.set(j++, hash(h, advPred[0] / 16, advPred[2] / 16, prevCoef / 42));
 
     // === previously decoded values x coefficient position ===
-    sMap.set(j++, hash(h, coef, rs1));
+    sMap.set(j++, hash(h, coef, rs1, pxHere));
     sMap.set(j++, hash(h, coef, prevCoef));
     //sMap.set(j++, hash(h, coef, prevCoef2)); //weak
     sMap.set(j++, hash(h, coef, prevCoefRs));
     sMap.set(j++, hash(h, coef, prevCoef / 42));
-    sMap.set(j++, hash(h, coef, prevCoef / 22, prevCoef2 / 50));
-    sMap.set(j++, hash(h, coef, abs(prevCoef) / 16, abs(prevCoef2) / 16));
+    //sMap.set(j++, hash(h, coef, prevCoef / 22, prevCoef2 / 50));
+    //sMap.set(j++, hash(h, coef, abs(prevCoef) / 16, abs(prevCoef2) / 16));
     sMap.set(j++, hash(h, prevCoefRs, prevCoef / 42));
 
     // === the last symbol (rs1) combined with other values ===
@@ -1260,18 +1555,18 @@ void JpegModel::mix(Mixer& m) {
     //sMap.set(j++, hash(h, coef, sSum3 >> 2)); //weak
     sMap.set(j++, hash(h, coef, min(63, sSum)));
     sMap.set(j++, hash(h, sSum >> 3, sSum2 >> 3));
-    sMap.set(j++, hash(h, sSum2 >> 2, prevCoef2 / 42));
-    sMap.set(j++, hash(h, sSum >> 1, prevCoef2 / 10));
-    sMap.set(j++, hash(h, sSum3 >> 2, prevCoef / 42));
+    ///sMap.set(j++, hash(h, sSum2 >> 2, prevCoef2 / 42));
+    //sMap.set(j++, hash(h, sSum >> 1, prevCoef2 / 10));
+    //sMap.set(j++, hash(h, sSum3 >> 2, prevCoef / 42));
     sMap.set(j++, hash(h, sSum1 >> 2, prevCoef / 42));
     sMap.set(j++, hash(h, sSum >> 2, rs1));
-
+    
     // === neighbour blocks (north and west, same component) ===
     sMap.set(j++, hash(h, coefficientBuffer[cPos - blockN[mcuPos >> 6]], coefficientBuffer[cPos - blockW[mcuPos >> 6]]));
-    sMap.set(j++, hash(h, coefficientBuffer[cPos - blockN[mcuPos >> 6]] >> 4, advPred[3] / 17));
-    sMap.set(j++, hash(h, coefficientBuffer[cPos - blockW[mcuPos >> 6]] >> 4, advPred[3] / 17));
-    sMap.set(j++, hash(h, coefficientBuffer[cPos - blockN[mcuPos >> 6]] >> 4, advPred[2] / 17));
-    sMap.set(j++, hash(h, coefficientBuffer[cPos - blockW[mcuPos >> 6]] >> 4, advPred[0] / 17));
+    sMap.set(j++, hash(h,pxLeft, coefficientBuffer[cPos - blockN[mcuPos >> 6]] >> 4, advPred[3] / 17));
+    sMap.set(j++, hash(h,pxUp, coefficientBuffer[cPos - blockW[mcuPos >> 6]] >> 4, advPred[3] / 17));
+    sMap.set(j++, hash(h,pxLeft, coefficientBuffer[cPos - blockN[mcuPos >> 6]] >> 4, advPred[2] / 17));
+    sMap.set(j++, hash(h,pxUp, coefficientBuffer[cPos - blockW[mcuPos >> 6]] >> 4, advPred[0] / 17));
 
     // === frequency and position ===
     sMap.set(j++, hash(h, coef));
@@ -1280,11 +1575,18 @@ void JpegModel::mix(Mixer& m) {
     //sMap.set(j++, hash(h, mcuPos & 63, column >> 1)); //weak
 
     // === masks of the missing predictions ===
-    sMap.set(j++, hash(h, ama, coef));
+    sMap.set(j++, hash(h, ama, coef,pxHere >> 4));
     //sMap.set(j++, hash(h, lma, coef)); //weak
     //sMap.set(j++, hash(h, lma, ama, coef)); //weak
     sMap.set(j++, hash(h, lma, advPred[1] / 12, lcp[0] / 12));
 
+    // Need to be tuned
+    sMap.set(j++, hash(h, coef, curPxMean >> 4));
+    sMap.set(j++, hash(h, prevBlockPx >> 4, min(7, zu + zv)));
+    sMap.set(j++, hash(h, edgeJumpX, edgeJumpY, runPred[1]));
+    sMap.set(j++, hash(h, coef, min(15, curPxGradX >> 3), min(15, curPxGradY >> 3)));
+    sMap.set(j++, hash(h, coef, pxHere >> 4, (pxHere - pxLeft) >> 3, (pxHere - pxUp) >> 3));
+    
     assert(j == nSM);
 
     MJPEGMap.set(hash(mcuPos, column, row, hc >> 2));
@@ -1350,8 +1652,9 @@ void JpegModel::mix(Mixer& m) {
   // bit): the Huffman symbol only depends on the size, and on the later extra
   // bits the actual sign is already in symKey.
   const bool signBit = rs >= 0 && e == 0;
-  const auto bucket = [signBit](const int v) {
-    const int b = abs(v) / 12;
+  const auto HVssv = HVss;
+  const auto bucket = [signBit, HVssv](const int v) {
+    const int b = abs(v) / (HVssv > 2 ? 12: 24);
     return signBit ? b * 3 + 1 + static_cast<int>(v > 0) - static_cast<int>(v < 0) : b;
     };
   const int kA0 = bucket(alAdv[0]);
@@ -1368,13 +1671,16 @@ void JpegModel::mix(Mixer& m) {
   // nbAvail is 3 inside the image, so there it only changes the hash, and does
   // not split the entries. lcp[] only reads inside the block, so its keys do
   // not need it.
-
-  const int pr0 = m1->p();
+  miss = miss << 1;
+  INJECT_SHARED_y
+  miss += (pr0 >> 11) != y;
+  pr0 = m1->p();
   const int s0 = stretch(pr0);
   m.add(s0 >> 1);
   m.add((pr0 - 2048) >> 3);
+  const int pr01 = apm0.p(pr0, finalize64(hash(bucket(advPred[0]), bucket(advPred1[0]), miss & 0xf), 16));
 
-  const int pr1 = apm1.p(pr0, finalize64(hash(symKey, coef), 17));
+  const int pr1 = apm1.p(pr01, finalize64(hash(symKey, coef, miss & 0xf), 17));
   const int s1 = refine(pr1, s0);
 
   // chain: extrapolations from both neighbours, then from the west
@@ -1437,16 +1743,16 @@ void JpegModel::mix(Mixer& m) {
   // How large the neighbour blocks say this coefficient should be, and how
   // large its already decoded neighbours in the block are.
   m.set((predCat << 6) | (min(15, abs(alAdv[0]) / 16) << 2) | min(3, huffBits), 1024); // 16*16*4
-  m.set((min(15, abs(lcp[2]) / 16) << 8) | (min(15, abs(lcp[1]) / 16) << 4) | min(15, abs(lcp[0]) / 16), 4096); // 16*16*16 //strong for MJPEG
+  m.set((min(15, abs(alLcp[2]) / 16) << 8) | (min(15, abs(alLcp[1]) / 16) << 4) | min(15, abs(alLcp[0]) / 16), 4096); // 16*16*16 //strong for MJPEG
 
   // Where the next larger coefficient is expected.
-  m.set((min(7, runPred[1]) << 6) | (min(7, runPred[0]) << 3) | min(7, runPred[2]), 512); //8*8*8
+  m.set((min(7, runPred[1]) << 6) | (min(7, runPred[0]) << 3) | (min(3, runPred[2]) << 1) | static_cast<int>(comp == 0), 512); //8*8*4*2
 
   // How many of the in-block neighbours do not exist at this frequency.
   m.set(bitCount(lma) * 3 + static_cast<int>(phase), 24); //0..7, 0..2 //mostly for small files
 
   // A Huffman code bit needs different weights than a magnitude bit.
-  m.set(posInSym * 2 + static_cast<int>(comp == 0), 48); //strong for smaller files
+  m.set(posInSym * 2 + static_cast<int>(isLuma), 48); //strong for smaller files
 
   // Does the predicted size reach the size category of the decoded symbol?
   // The clearest available sign of whether the model is right about this

@@ -39,4 +39,5 @@ public:
     * @return the adjusted probability
     */
   int p(int pr, int cx);
+  void reset();
 };
