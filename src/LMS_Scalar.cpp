@@ -53,17 +53,17 @@ void LMS_Scalar::update(const int sample) {
   const float complement = 1.0f - rho;
 
   // Update same-channel weights (indices 0 to s-1)
-  for (size_t i = 0; i < s; i += 8) {
+  for (size_t i = 0; i < s; i++) {
     const float gradient = error * buffer[i];
     eg[i] = rho * eg[i] + complement * (gradient * gradient);
-    weights[i] += sameChannelRate * gradient / std::sqrt(eg[i] + eps);
+    weights[i] += sameChannelRate * (gradient / std::sqrt(eg[i] + eps));
   }
 
   // Update other-channel weights (indices s to s+d-1)
-  for (size_t i = s; i < s + d; i += 4) {
+  for (size_t i = s; i < s + d; i++) {
     const float gradient = error * buffer[i];
     eg[i] = rho * eg[i] + complement * (gradient * gradient);
-    weights[i] += otherChannelRate * gradient / std::sqrt(eg[i] + eps);
+    weights[i] += otherChannelRate * (gradient / std::sqrt(eg[i] + eps));
   }
 
   // Shift same-channel history
