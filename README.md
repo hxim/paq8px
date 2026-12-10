@@ -906,7 +906,7 @@ The table below highlights milestones, contributors, and notable changes over th
 | **2022**     | v207       | **Zoltán Gotthardt**: PNG filtering moved to transform layer; DEC-Alpha detection via object signature; TAR detection/transform; base85 filter (from paq8pxd); structured-text WordModel (linemodel) enhancements; separate LSTM per main context. |
 | **2023**     | v208       | **Zoltán Gotthardt**: TAR detection fixes; new -forcetext option; enhanced 1-bit image model; shifted contexts (fewer in IndirectModel, added to WordModel for TEXT); refactors; Pavel Rosický: AVX512 detection. |
 | **2025**     | v209       | **Zoltán Gotthardt**: Model tweaks (initialized mixer weights; corrected matchmodel context); TEXT detection fixes; build/toolchain updates. |
-| **2026**     | v210–v218  | **Zoltán Gotthardt**: LSTM model enhancements, speed improvements, tuned Audio16BitModel, enhanced 1/8/24/32-bit and JPEG image models, enhanced LinearPredictionModel, NestModel; introduced SimilarityModel, TableModel, introduced 3-layer mixer, fixed TIFF detection. |
+| **2026**     | v210–v218  | **Zoltán Gotthardt**: LSTM model enhancements, speed improvements, tuned Audio16BitModel, enhanced 1/8/24/32-bit and JPEG image models, enhanced LinearPredictionModel, NestModel; introduced SimilarityModel, TableModel, introduced 3-layer mixer, fixed TIFF detection, Enhanced PDF parsing. |
 
 This timeline is not exhaustive; see [CHANGELOG](CHANGELOG) for details.
 

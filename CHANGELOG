@@ -2151,13 +2151,14 @@ paq8px_v217 by Zoltán Gotthardt
 - Reduced memory size of compression level 10 and above. Now level 12 should not cause swapping with 32 GB of RAM
 
 
-paq8px_v218 by Zoltán Gotthardt
+paq8px_v218 by Zoltán Gotthardt & Kaido Orav
 2026.12.10
 - Text blocks:
   - New model: TableModel for structural text files (csv, tsv, etc)
   - Enhanced LineModel 
   - Enhanced NestModel. 
   - Disabled RecordModel and SparseBitModel for text blocks.
+  - Enhanced PDF parsing: Check whether the character spacing (kerning) in the PDF is greater than 100. (Thank you, kaitz!)
 - Binary files:
   - Speed enhancement in SimilarityModel
   - Use SimilarityModel for Dec Alpha blocks (Silesia/mozilla).
