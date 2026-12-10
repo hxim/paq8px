@@ -1,4 +1,4 @@
-#pragma once
+﻿#pragma once
 
 #include "../Shared.hpp"
 #include "../ContextMap2.hpp"
@@ -46,8 +46,39 @@ private:
   uint32_t lastLetter {}, lastUpper {}, wordGap {};
   uint32_t mask {}, expr0Chars {}, mask2 {}, f4 {};
 
+  /**
+   * Aligns the current line to a reference line (the line above, or two lines above).
+   * Characters advance the aligned position by one; a separator (non-alphanumeric character) re-synchronizes it
+   * to the next occurrence of the same separator in the reference line after the start of the aligned field.
+   * This keeps columns aligned after variable-width fields.
+   */
+  struct LineAligner {
+    uint32_t ap = 0;          /**< aligned position (in the reference line) of the last processed character */
+    uint32_t fieldStart = 0;  /**< start of the aligned field in the reference line */
+    uint32_t matchLen = 0;    /**< number of consecutive characters that matched the reference line */
+    bool sepFound = false;    /**< the last processed character was a separator that was found in the reference line */
+  };
+  static constexpr uint32_t maxSepSearch = 256;
+  LineAligner al1, al2;       /**< aligners to the line above and two lines above */
+  uint32_t curFieldStart {};  /**< start position of the current field (in the current line) */
+  uint32_t fieldIdx {};       /**< number of non-empty fields so far in the current line */
+  uint64_t curFieldHash {};   /**< hash of the current field so far */
+  uint64_t aboveFieldHash {}; /**< hash of the aligned field in the line above (0: none) */
+  int fieldDiff {};           /**< digit-wise running difference of the current field and the aligned field above: -4..4 (clipped), 5: structure differs */
+
+  /**
+   * Key line: the most recent line that began with the same first word (like "Subject:" in a mail header).
+   */
+  static constexpr int firstWordLineBits = 16;
+  Array<uint32_t> firstWordLines {1 << firstWordLineBits}; /**< first word -> start of the most recent line that began with it */
+  uint32_t keyLineStart {};   /**< start of the key line of the current line (0: none) */
+  uint32_t keyMatch {};       /**< number of consecutive chars that matched the key line (in the same column) */
+  bool keyLookupDone {};
+  void alignerStart(LineAligner &a, uint32_t refStart);
+  void alignerUpdate(LineAligner &a, uint8_t c1, bool isSep, uint32_t refStart, uint32_t refEnd);
+
 public:
-  static constexpr int nCM1 = 21; // pdf / non_pdf contexts
+  static constexpr int nCM1 = 19 + 6; // pdf / non_pdf contexts
   static constexpr int nCM2_TEXT = 46; // common contexts (text content)
   static constexpr int nCM2_BIN = 46 - 13; // common contexts (binary content)
   WordModelInfo(Shared* const sh, ContextMap2 &contextmap, LargeIndirectContext<uint16_t> &iCtxLarge);
@@ -66,7 +97,7 @@ public:
     * @param isExtendedChar
     */
   void setParams(bool isTextBlock);
-  void processChar(bool isExtendedChar);
+  void processChar(bool isExtendedChar, int injectedChar = -1); // injectedChar >= 0: process this char instead of c1
   void lineModelPredict();
   void lineModelSkip();
   void predict(uint8_t pdfTextParserState);

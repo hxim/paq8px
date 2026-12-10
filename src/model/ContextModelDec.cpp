@@ -16,21 +16,21 @@ public:
       MatchModel::MIXERINPUTS + NormalModel::MIXERINPUTS + SparseMatchModel::MIXERINPUTS +
       SparseModel::MIXERINPUTS + SparseBitModel::MIXERINPUTS + ChartModel::MIXERINPUTS + RecordModel::MIXERINPUTS +
       TextModel::MIXERINPUTS + WordModel::MIXERINPUTS_BIN + IndirectModel::MIXERINPUTS +
-      ExeModel::MIXERINPUTS +
+      ExeModel::MIXERINPUTS + 2 * SimilarityModel::MIXERINPUTS +
       DECAlphaModel::MIXERINPUTS +
       (useLSTM ? LstmModelContainer::MIXERINPUTS : 0)
       ,
       MatchModel::MIXERCONTEXTS + NormalModel::MIXERCONTEXTS_PRE + NormalModel::MIXERCONTEXTS_POST + SparseMatchModel::MIXERCONTEXTS +
       SparseModel::MIXERCONTEXTS + SparseBitModel::MIXERCONTEXTS + ChartModel::MIXERCONTEXTS + RecordModel::MIXERCONTEXTS +
       TextModel::MIXERCONTEXTS + WordModel::MIXERCONTEXTS + IndirectModel::MIXERCONTEXTS +
-      DECAlphaModel::MIXERCONTEXTS +
+      DECAlphaModel::MIXERCONTEXTS + 2 * SimilarityModel::MIXERCONTEXTS +
       ExeModel::MIXERCONTEXTS +
       (useLSTM ? LstmModelContainer::MIXERCONTEXTS : 0)
       ,
       MatchModel::MIXERCONTEXTSETS + NormalModel::MIXERCONTEXTSETS_PRE + NormalModel::MIXERCONTEXTSETS_POST + SparseMatchModel::MIXERCONTEXTSETS +
       SparseModel::MIXERCONTEXTSETS + SparseBitModel::MIXERCONTEXTSETS + ChartModel::MIXERCONTEXTSETS + RecordModel::MIXERCONTEXTSETS +
       TextModel::MIXERCONTEXTSETS + WordModel::MIXERCONTEXTSETS + IndirectModel::MIXERCONTEXTSETS +
-      DECAlphaModel::MIXERCONTEXTSETS +
+      DECAlphaModel::MIXERCONTEXTSETS + 2 * SimilarityModel::MIXERCONTEXTSETS +
       ExeModel::MIXERCONTEXTSETS +
       (useLSTM ? LstmModelContainer::MIXERCONTEXTSETS : 0)
       ,
@@ -73,6 +73,8 @@ public:
     wordModel.mix(*m);
     IndirectModel& indirectModel = models->indirectModel();
     indirectModel.mix(*m);
+    SimilarityModelPair& similarityModelPair = models->similarityModelPair();
+    similarityModelPair.mix(*m);
     DECAlphaModel& decAlphaModel = models->decAlphaModel();
     decAlphaModel.mix(*m);
 

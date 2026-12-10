@@ -21,6 +21,15 @@ RecordModel::RecordModel(Shared* const sh, const uint64_t size) : shared(sh),
 
 void RecordModel::setParam(uint32_t fixedRecordLenght) {
   this->fixedRecordLength = fixedRecordLenght;
+  if (fixedRecordLenght == 0) {
+    // auto mode
+    // discard earlier candidates (detected in a previos block)
+    // but keep auto detected length - usually it's useful
+    rLength[1] = 0;
+    rLength[2] = 0;
+    rCount[0] = 0;
+    rCount[1] = 0;
+  }
 }
 
 void RecordModel::mix(Mixer &m) {

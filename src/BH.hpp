@@ -47,6 +47,9 @@ public:
     * @return pointer to the ctx'th element
     */
   uint8_t* operator[](uint64_t ctx);
+  void reset() {
+      memset(&t[0], 0, t.size());
+  }
 };
 
 template<uint64_t B>

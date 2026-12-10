@@ -127,7 +127,8 @@ private:
   JPEGImage images[maxEmbeddedLevel]{};
   int idx = -1; // the image in images[] being decoded; -1 means "not initialized yet"
   uint32_t lastPos = 0; // pos at the last byte boundary; a jump means other data came in between
-
+  int pr0 = 0;
+  uint32_t miss = 0;
   // for parsing quantization tables
   int dqtState = -1;
   uint32_t dqtEnd = 0, qNum = 0, qNum16 = 0, qNum16b = 0;
@@ -172,13 +173,15 @@ private:
 
   Array<uint32_t> color{ 10 }; // block of the MCU -> component (0-3)
   Array<int> pred{ 4 }; // component -> DC value of its last block (DC values are coded as differences from it)
+  uint8_t scanRole[4]{};       // scan component index (0..3) -> 0: Luma, 1: Chroma1, 2: Chroma2, 3: Other
   int dc = 0; // DC value of the current block
-  int width = 0; // image width in MCUs
+  int width = 0, oldwidth = 0; // image width in MCUs
   int row = 0, column = 0; // current MCU (column 0 to width-1)
   Array<int> ls{ 10 }; // block of the MCU -> distance in coefficients to the previous block of the same component
   // block of the MCU -> distance in coefficients to the west / north block of the same component
   Array<int> blockW{ 10 }, blockN{ 10 };
   Array<int> samplingFactors{ 4 }; // component, as its index in the scan (SOS) header -> sampling factors (H in the high 4 bits, V in the low 4 bits)
+  int HVss = -1;
   Array<int> zPos{ 64 }; // u + 8v -> zigzag position
 
   // Circular buffer of the decoded coefficients, in a compact 8 bit form:
@@ -199,6 +202,26 @@ private:
   int sSum1 = 0; // of the luma blocks of this MCU completed so far
   int sSum2 = 0; // sSum1, or at the first block of an MCU, sSum3
   int sSum3 = 0; // of the last completed luma block
+
+  //////////////////////////////////////////////////////////////////////////////
+  // Spatial pixel reconstruction (8x8 fixed-point IDCT)
+  //////////////////////////////////////////////////////////////////////////////
+
+  struct DecodedBlock
+  {
+    uint8_t px[64]{}; // row-major y * 8 + x, values in [0..255]
+    int mean = 128;
+    int gradX = 0;    // mean horizontal pixel difference inside block
+    int gradY = 0;    // mean vertical pixel difference inside block
+    bool valid = false;
+  };
+
+  Array<DecodedBlock> decodedBlocks{ 10 };
+  int curPxMean = 128;
+  int curPxGradX = 0;
+  int curPxGradY = 0;
+  int curPxLeftEdge = 128; // average of column x = 0 in current block
+  int curPxTopEdge = 128;  // average of row y = 0 in current block
 
   //////////////////////////////////////////////////////////////////////////////
   // Predictions for the coefficient being decoded
@@ -290,7 +313,7 @@ private:
   // the inner mixer; one input of the outer mixer.
   StateMap smx;
   Mixer* m1; // the inner mixer
-  APM apm1, apm2, apm3, apm4, apm5, apm6, apm7, apm8, apm9, apm10, apm11, apm12, apm13, apm14;
+  APM apm0, apm1, apm2, apm3, apm4, apm5, apm6, apm7, apm8, apm9, apm10, apm11, apm12, apm13, apm14;
   Ilog* ilog = &Ilog::getInstance();
   Shared* const shared;
 
@@ -347,6 +370,14 @@ private:
   /** Load the standard Huffman tables, for an image that has none of its own. */
   void loadStandardHuffmanTables();
 
+  /**
+   * Reconstructs 8x8 spatial pixels [0..255] using integer fixed-point math.
+   * When `knownCoeffs` is less than 64 (partial block), coefficients at zigzag
+   * index >= `knownCoeffs` are treated as 0 and `decodedBlocks[mcuBlockIdx].valid`
+   * is kept false until all 64 coefficients are decoded (`knownCoeffs == 64`).
+   */
+  void decodeBlockPixels(int mcuBlockIdx, int q, int blockStartIdx, int knownCoeffs);
+
   /** Sign-preserving log: sign(x) * ilog(|x| + 1). */
   int signedLog(const int x) const {
     return (x < 0 ? -1 : +1) * ilog->log(abs(x) + 1);
@@ -382,6 +413,7 @@ private:
    */
   void updatePredictions();
 
+  int computeHVss(const RingBuffer<uint8_t>& buf, uint32_t sofPos);
   /**
    * Recompute alAdv[] and alLcp[] for the nonzero coefficient after a run of
    * r zeros starting at mcuPos. Call it as soon as rs is known, before its

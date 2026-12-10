@@ -1,4 +1,4 @@
-#include "WordModelInfo.hpp"
+﻿#include "WordModelInfo.hpp"
 #include "../CharacterNames.hpp"
 
 WordModelInfo::WordModelInfo(Shared* const sh, ContextMap2 &contextmap, LargeIndirectContext<uint16_t>& iCtxLarge) : shared(sh), cm(contextmap), iCtxLarge(iCtxLarge) {
@@ -44,13 +44,13 @@ void WordModelInfo::killWords() {
   gapToken1 = 0; //not really necessary - tiny gain
 }
 
-void WordModelInfo::processChar(const bool isExtendedChar) {
+void WordModelInfo::processChar(const bool isExtendedChar, const int injectedChar) {
   //shift history
   ppC = pC;
   pC = c;
   isLetterPpC = isLetterPc;
   isLetterPc = isLetter;
-  INJECT_SHARED_c1
+  const uint8_t c1 = injectedChar >= 0 ? static_cast<uint8_t>(injectedChar) : shared->State.c1;
   c4 = c4 << 8 | c1;
   c = c1;
   if( c >= 'A' && c <= 'Z' ) {
@@ -60,7 +60,8 @@ void WordModelInfo::processChar(const bool isExtendedChar) {
 
   isLetter = (c >= 'a' && c <= 'z') || isExtendedChar;
   const bool isNumber =
-          (c >= '0' && c <= '9') || (pC >= '0' && pC <= '9' && c == '.' /* decimal point (english) or thousand separator (misc) */);
+    (c >= '0' && c <= '9') || (pC >= '0' && pC <= '9' && c == '.' /* decimal point (english) or thousand separator (misc) */);
+
   isNewlinePc = isNewline;
 
   if (fixedLineLength == 0) {
@@ -78,7 +79,7 @@ void WordModelInfo::processChar(const bool isExtendedChar) {
     iCtxLarge.set(currentToken, c);
   }
 
-  if( isLetter || isNumber ) {
+  if (isLetter || isNumber) {
     if( wordLen0 == 0 ) { // the beginning of a new word
       if( pC == NEW_LINE && lastLetter == 3 && ppC == '+' ) {
         // correct hyphenation with "+" (book1 from Calgary)
@@ -235,31 +236,64 @@ void WordModelInfo::processChar(const bool isExtendedChar) {
   }
 }
 
+void WordModelInfo::alignerStart(LineAligner &a, const uint32_t refStart) {
+  a.ap = refStart - 1; // the aligned position of the newline before the reference line
+  a.fieldStart = refStart;
+  a.matchLen = 0;
+  a.sepFound = false;
+}
+
+void WordModelInfo::alignerUpdate(LineAligner &a, const uint8_t c1, const bool isSep, const uint32_t refStart, const uint32_t refEnd) {
+  INJECT_SHARED_buf
+  uint32_t newAp = a.ap + 1;
+  a.sepFound = false;
+  if (isSep) {
+    const uint32_t searchEnd = std::min<uint32_t>(refEnd, a.fieldStart + maxSepSearch);
+    uint32_t q = a.fieldStart;
+    while (q < searchEnd && buf[q] != c1) {
+      q++;
+    }
+    if (q < searchEnd) {
+      newAp = q;
+      a.fieldStart = q + 1;
+      a.sepFound = true;
+    }
+  }
+  const bool matched = newAp >= refStart && newAp < refEnd && buf[newAp] == c1;
+  a.matchLen = matched ? std::min<uint32_t>(a.matchLen + 1, 255) : 0;
+  a.ap = newAp;
+}
+
 void WordModelInfo::lineModelPredict() {
   const uint8_t RH = CM_USE_RUN_STATS | CM_USE_BYTE_HISTORY;
   uint64_t i = 1024 * (1 + (isTextBlock << 1 | (fixedLineLength == 0)));
   INJECT_SHARED_pos
-  if( isNewline ) { // a new line has just started (or: zero in asciiz or in binary data)
-      nl4 = nl3;
-      nl3 = nl2;
-      nl2 = nl1;
-      nl1 = pos;
-      firstChar = -1;
-      firstWord = 0;
-      line1 = line0;
-      line0 = 0;
-    }
   INJECT_SHARED_c1
+  INJECT_SHARED_buf
+  if( isNewline ) { // a new line has just started (or: zero in asciiz or in binary data, or a new fixed-length record)
+    nl4 = nl3;
+    nl3 = nl2;
+    nl2 = nl1;
+    nl1 = pos;
+    firstChar = -1;
+    firstWord = 0;
+    line1 = line0;
+    line0 = 0;
+  }
   line0 = combine64(line0, c1);
-  cm.set(RH, hash(++i, line0));
+  cm.set(RH, hash(++i, line0)); // the content of the line so far
 
-  uint32_t col = pos - nl1;
+  const uint32_t col = pos - nl1;
   if( col == 1 ) {
     firstChar = groups & 0xff;
   }
-  INJECT_SHARED_buf
   const uint8_t cAbove = buf[nl2 + col]; // N
   const uint8_t pCAbove = buf[nl2 + col - 1]; // NW
+  const uint8_t cAbove2 = buf[nl3 + col]; // NN
+  const uint8_t cAbove3 = buf[nl4 + col]; // NNN
+  const uint32_t lineLength = nl1 - nl2;
+  const uint32_t lineLength2 = nl2 - nl3;
+  const uint32_t lineLength3 = nl3 - nl4;
 
   const bool isNewLineStart = col == 0 && nl2 > 0;
   const bool isPrevCharMatchAbove = c1 == pCAbove && col != 0 && nl2 != 0;
@@ -274,7 +308,7 @@ void WordModelInfo::lineModelPredict() {
     lineMatch = -1; //match does not continue
   }
 
-  // context: matches with the previous line
+  // the current line vs the previous line(s) in the same column (word lists, fixed-length lines)
   if( lineMatch >= 0 ) {
     cm.set(RH, hash(++i, cAbove, lineMatch));
   }
@@ -282,7 +316,6 @@ void WordModelInfo::lineModelPredict() {
     cm.skip(RH);
     i++;
   }
-  const uint32_t lineLength = nl1 - nl2;
   if( col < lineLength ) {
     cm.set(RH, hash(++i, aboveCtx << 8 | c1));
     cm.set(RH, hash(++i, aboveCtx << 8 | c1, col));
@@ -291,34 +324,18 @@ void WordModelInfo::lineModelPredict() {
     cm.skipn(RH, 2);
     i += 2;
   }
-  cm.set(RH, hash(++i, lineLength, col, aboveCtx << 8 | (groups & 0xff))); // english_mc
   cm.set(RH, hash(++i, lineLength, col, aboveCtx << 8 | c1)); // english_mc
-
-
-  //modeling columns in fixed-length lines (such as in silesia/nci)
-  const uint8_t cAbove2 = buf[nl3 + col]; // NN
-  const uint8_t cAbove3 = buf[nl4 + col]; // NNN
-  const int lineLength2 = nl2 - nl3;
-  const int lineLength3 = nl3 - nl4;
-  const uint32_t gBefore = groups & 0xffff;
-  if( cAbove == cAbove2 && lineLength == lineLength2 ) {
-    cm.set(RH, hash(++i, gBefore, cAbove));
-  }
-  else {
-    cm.skip(RH);
-    i++;
-  }
   if( col < lineLength && col < lineLength2 && col < lineLength3 ) {
-    cm.set(RH, hash(++i, gBefore, cAbove, cAbove2, cAbove3));
+    cm.set(RH, hash(++i, groups & 0xffff, cAbove, cAbove2, cAbove3)); // silesia/nci
   }
   else {
     cm.skip(RH);
     i++;
   }
 
-  //modeling line content based on previous line content (nci, q.wk3)
+  // line content based on the previous line content (nci, q.wk3)
   if( lineLength > 1 /* same as line1 != 0 */ ) {
-    uint32_t cx = isTextBlock ? groups & 0xff : c1;
+    const uint32_t cx = isTextBlock ? groups & 0xff : c1;
     cm.set(RH, hash(++i, line1, col << 8 | cx));
     cm.set(RH, hash(++i, line1, line0));
   }
@@ -327,12 +344,11 @@ void WordModelInfo::lineModelPredict() {
     i += 2;
   }
 
-  // modeling line content per column (and NEW_LINE in some extent)
+  // line content per column (and NEW_LINE in some extent)
   cm.set(RH, hash(++i, static_cast<uint64_t>(col << 1 | (c1 == SPACE)))); // after space vs after other char in this column // world95.txt
   cm.set(RH, hash(++i, col << 8 | c1));
   cm.set(RH, hash(++i, col, mask & 0x1ff));
   cm.set(RH, hash(++i, col, lineLength)); // the length of the previous line may foretell the content of columns
-
   cm.set(RH, hash(++i, col << 8 | firstChar, static_cast<uint64_t>(lastUpper < col) << 8 | (groups & 0xff))); // book1 book2 news
 
   // content of lines, paragraphs
@@ -342,6 +358,126 @@ void WordModelInfo::lineModelPredict() {
   cm.set(RH, hash(++i, firstChar, c)); //chars occurring in a paragraph that began with firstChar (order 1)
   cm.set(RH, hash(++i, firstWord)); //chars occurring in a paragraph that began with firstWord (order 0)
   cm.set(RH, hash(++i, firstWord, c)); //chars occurring in a paragraph that began with firstWord (order 1)
+
+  // the current line vs the most recent line that began with the same first word (in the same column)
+  if (isTextBlock) {
+    if (isNewline) {
+      keyLineStart = keyMatch = 0;
+      keyLookupDone = false;
+    } else if (keyLineStart != 0) {
+      const uint8_t k = buf[keyLineStart + col - 1]; // the char of the key line in the column of c1
+      if (k == NEW_LINE) {
+        keyLineStart = 0; // the key line has ended
+      } else {
+        keyMatch = k == c1 ? std::min<uint32_t>(keyMatch + 1, 255) : 0;
+      }
+    }
+    if (!keyLookupDone && firstWord != 0) {
+      keyLookupDone = true;
+      uint32_t &lineStart = firstWordLines[finalize64(firstWord, firstWordLineBits)];
+      if (lineStart != 0 && lineStart < nl1 && pos - lineStart < (shared->buf.size() >> 1)) {
+        keyLineStart = lineStart;
+        keyMatch = 0;
+      }
+      lineStart = nl1;
+    }
+    if (keyLineStart != 0) {
+      cm.set(RH, hash(++i, buf[keyLineStart + col], std::min<uint32_t>(keyMatch, 15), c1));
+    } else {
+      cm.skip(RH);
+      i++;
+    }
+  } else {
+    cm.skip(RH);
+    i++;
+  }
+
+  // fields of the current line aligned to the fields of the line(s) above at separators (variable-length structures)
+  if (isTextBlock) {
+    const bool hasAbove1 = nl1 > nl2;
+    const bool hasAbove2 = nl2 > nl3;
+    if (isNewline) {
+      alignerStart(al1, nl2);
+      alignerStart(al2, nl3);
+      curFieldStart = pos;
+      fieldIdx = 0;
+      curFieldHash = 0;
+      aboveFieldHash = 0;
+      fieldDiff = 0;
+    } else {
+      const bool isDecimalPoint = c1 == '.' && pC >= '0' && pC <= '9'; // numbers with a decimal point are single fields
+      const bool isSep = !((c1 >= '0' && c1 <= '9') || (c >= 'a' && c <= 'z') || c1 >= 128 || isDecimalPoint);
+      if (hasAbove1) {
+        alignerUpdate(al1, c1, isSep, nl2, nl1);
+      }
+      if (hasAbove2) {
+        alignerUpdate(al2, c1, isSep, nl3, nl2);
+      }
+      if (isSep) {
+        if (pos - 1 > curFieldStart) { // a non-empty field has just ended
+          fieldIdx++;
+        }
+        curFieldStart = pos;
+        curFieldHash = 0;
+        fieldDiff = 0;
+        // hash of the aligned field in the line above
+        aboveFieldHash = 0;
+        if (hasAbove1 && al1.sepFound) {
+          for (uint32_t q = al1.fieldStart, n = 0; q < nl1 && n < 32; q++, n++) {
+            const uint8_t b = buf[q];
+            if (!((b >= '0' && b <= '9') || ((b | 0x20) >= 'a' && (b | 0x20) <= 'z') || b >= 128)) {
+              break;
+            }
+            aboveFieldHash = combine64(aboveFieldHash, b);
+          }
+          aboveFieldHash++;
+        }
+      } else {
+        curFieldHash = combine64(curFieldHash, c1);
+        if (fieldDiff != 5) {
+          const uint8_t a = hasAbove1 && al1.ap >= nl2 && al1.ap < nl1 ? buf[al1.ap] : 0;
+          if (c1 >= '0' && c1 <= '9' && a >= '0' && a <= '9') {
+            fieldDiff = std::max(-4, std::min(4, fieldDiff * 10 + (c1 - a)));
+          } else if (c1 != a) {
+            fieldDiff = 5;
+          }
+        }
+      }
+    }
+
+    const uint32_t cA1 = hasAbove1 && al1.ap + 1 >= nl2 && al1.ap + 1 < nl1 ? buf[al1.ap + 1] : 256; // aligned char above
+    const uint32_t cA2 = hasAbove2 && al2.ap + 1 >= nl3 && al2.ap + 1 < nl2 ? buf[al2.ap + 1] : 256; // aligned char two lines above
+    if (cA1 != 256) {
+      // the rest of the aligned field above: length, all nines (carry)
+      uint32_t tailLen = 0;
+      bool tailAll9 = true;
+      for (uint32_t q = al1.ap + 2; q < nl1 && tailLen < 8; q++) {
+        const uint8_t b = buf[q];
+        if (!((b >= '0' && b <= '9') || ((b | 0x20) >= 'a' && (b | 0x20) <= 'z') || b >= 128)) {
+          break;
+        }
+        tailAll9 &= b == '9';
+        tailLen++;
+      }
+      const uint32_t tailCtx = std::min<uint32_t>(tailLen, 3) << 1 | static_cast<uint32_t>(tailAll9);
+      cm.set(RH, hash(++i, cA1, cA2, std::min<uint32_t>(al1.matchLen, 3), std::min<uint32_t>(al2.matchLen, 3)));
+      cm.set(RH, hash(++i, std::min<uint32_t>(fieldIdx, 63), cA1, fieldDiff + 4, tailCtx)); // counters, dates, numbers close to the one above
+      cm.set(RH, hash(++i, cA1, fieldDiff + 4, tailCtx, c1));
+    } else {
+      cm.skipn(RH, 3);
+      i += 3;
+    }
+    if (aboveFieldHash != 0) {
+      cm.set(RH, hash(++i, aboveFieldHash, curFieldHash)); // the field value above predicts the field value
+    } else {
+      cm.skip(RH);
+      i++;
+    }
+    cm.set(RH, hash(++i, std::min<uint32_t>(fieldIdx, 255), curFieldHash)); // the values of a column
+  } else {
+    cm.skipn(RH, 5);
+    i += 5;
+  }
   assert(i == 1024 * (1 + (isTextBlock << 1 | (fixedLineLength == 0))) + nCM1);
 }
 

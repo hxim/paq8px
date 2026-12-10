@@ -149,13 +149,13 @@ int ContextModel::p() {
         }
 
         case BlockType::TEXT:
-        case BlockType::TEXT_EOL:
-        case BlockType::DBF: {
+        case BlockType::TEXT_EOL: {
           static ContextModelText contextModelText{ shared, models, mixerFactory };
           selectedContextModel = &contextModelText;
           break;
         }
 
+        case BlockType::DBF:
         default: {
           static ContextModelGeneric contextModelGeneric{ shared, models, mixerFactory };
           selectedContextModel = &contextModelGeneric;

@@ -144,6 +144,9 @@
     <ClCompile Include="model\CharGroupModel.cpp">
       <Filter>model</Filter>
     </ClCompile>
+    <ClCompile Include="model\TableModel.cpp">
+      <Filter>model</Filter>
+    </ClCompile>
     <ClCompile Include="model\ContextModel.cpp">
       <Filter>model</Filter>
     </ClCompile>
@@ -636,6 +639,9 @@
       <Filter>model</Filter>
     </ClInclude>
     <ClInclude Include="model\CharGroupModel.hpp">
+      <Filter>model</Filter>
+    </ClInclude>
+    <ClInclude Include="model\TableModel.hpp">
       <Filter>model</Filter>
     </ClInclude>
     <ClInclude Include="model\ContextModel.hpp">

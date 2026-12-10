@@ -17,7 +17,7 @@ public:
       SparseModel::MIXERINPUTS + SparseBitModel::MIXERINPUTS + ChartModel::MIXERINPUTS +
       RecordModel::MIXERINPUTS + CharGroupModel::MIXERINPUTS +
       TextModel::MIXERINPUTS + WordModel::MIXERINPUTS_BIN + IndirectModel::MIXERINPUTS +
-      DmcForest::MIXERINPUTS + NestModel::MIXERINPUTS + XMLModel::MIXERINPUTS +
+      DmcForest::MIXERINPUTS + XMLModel::MIXERINPUTS +
       LinearPredictionModel::MIXERINPUTS + 2 * SimilarityModel::MIXERINPUTS + ExeModel::MIXERINPUTS +
       (useLSTM ? LstmModelContainer::MIXERINPUTS : 0)
       ,
@@ -25,7 +25,7 @@ public:
       SparseModel::MIXERCONTEXTS + SparseBitModel::MIXERCONTEXTS + ChartModel::MIXERCONTEXTS +
       RecordModel::MIXERCONTEXTS + CharGroupModel::MIXERCONTEXTS +
       TextModel::MIXERCONTEXTS + WordModel::MIXERCONTEXTS + IndirectModel::MIXERCONTEXTS +
-      DmcForest::MIXERCONTEXTS + NestModel::MIXERCONTEXTS + XMLModel::MIXERCONTEXTS +
+      DmcForest::MIXERCONTEXTS + XMLModel::MIXERCONTEXTS +
       LinearPredictionModel::MIXERCONTEXTS + 2 * SimilarityModel::MIXERCONTEXTS + ExeModel::MIXERCONTEXTS +
       (useLSTM ? LstmModelContainer::MIXERCONTEXTS : 0)
       ,
@@ -33,7 +33,7 @@ public:
       SparseModel::MIXERCONTEXTSETS + SparseBitModel::MIXERCONTEXTSETS + ChartModel::MIXERCONTEXTSETS +
       RecordModel::MIXERCONTEXTSETS + CharGroupModel::MIXERCONTEXTSETS +
       TextModel::MIXERCONTEXTSETS + WordModel::MIXERCONTEXTSETS + IndirectModel::MIXERCONTEXTSETS +
-      DmcForest::MIXERCONTEXTSETS + NestModel::MIXERCONTEXTSETS + XMLModel::MIXERCONTEXTSETS +
+      DmcForest::MIXERCONTEXTSETS + XMLModel::MIXERCONTEXTSETS +
       LinearPredictionModel::MIXERCONTEXTSETS + 2 * SimilarityModel::MIXERCONTEXTSETS + ExeModel::MIXERCONTEXTSETS +
       (useLSTM ? LstmModelContainer::MIXERCONTEXTSETS : 0)
       ,
@@ -80,8 +80,6 @@ public:
     indirectModel.mix(*m);
     DmcForest& dmcForest = models->dmcForest();
     dmcForest.mix(*m);
-    NestModel& nestModel = models->nestModel();
-    nestModel.mix(*m);
     XMLModel& xmlModel = models->xmlModel();
     xmlModel.mix(*m);
 

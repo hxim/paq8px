@@ -138,6 +138,11 @@ auto Models::charGroupModel() -> CharGroupModel & {
   return instance;
 }
 
+auto Models::tableModel() -> TableModel & {
+  static TableModel instance {shared, shared->mem * 2};
+  return instance;
+}
+
 auto Models::recordModel() -> RecordModel & {
   static RecordModel instance {shared, shared->mem * 2};
   return instance;

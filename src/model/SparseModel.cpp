@@ -1,4 +1,4 @@
-#include "SparseModel.hpp"
+﻿#include "SparseModel.hpp"
 
 SparseModel::SparseModel(const Shared* const sh, const uint64_t size) : shared(sh), cm(sh, size, nCM, 64) {}
 
@@ -12,7 +12,7 @@ void SparseModel::mix(Mixer &m) {
     uint64_t i = 0;
     const uint8_t RH = CM_USE_RUN_STATS | CM_USE_BYTE_HISTORY;
 
-    //textfiles benefit from these contexts - these strong(er) models for text files
+    //textfiles benefit from these contexts - these are strong(er) contexts for text files
     cm.set(RH, hash(++i, c4 & 0x00ff00ff)); //buf(1) + buf(3)
     cm.set(RH, hash(++i, c4 & 0xff0000ff)); //buf(1) + buf(4)
     cm.set(RH, hash(++i, c4 & 0x0000ff00)); //buf(2)

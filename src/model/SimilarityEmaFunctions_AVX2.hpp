@@ -18,7 +18,8 @@ public:
   // Preconditions:
   //   - ema_buf1, ema_buf2: 32-byte aligned, length >= count
   //   - history_buffer_ptr[0..count): contiguous block, no ring-buffer wrap
-  //   - count: multiple of 16
+  //   - count: multiple of 16, at most 65536 (indices are tracked in 16 bits)
+  //   - ema_alpha1, ema_alpha2: 1..64
   static void update_and_find(
     uint16_t* ema_buf1,           // [in/out] 8.8 fixed-point EMA buffer, slow model
     uint16_t* ema_buf2,           // [in/out] 8.8 fixed-point EMA buffer, fast model

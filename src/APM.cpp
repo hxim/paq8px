@@ -17,6 +17,13 @@ void APM::update() {
   AdaptiveMap::update(&t[cxt], limit);
 }
 
+void APM::reset() {
+  for( int i = 0; i < N; ++i ) {
+    int p = ((i % steps * 2 + 1) * 4096) / (steps * 2) - 2048;
+    t[i] = (uint32_t(squash(p)) << 20) + 6; //initial count: 6
+  }
+}
+
 int APM::p(int pr, int cx) {
   shared->GetUpdateBroadcaster()->subscribe(this);
   assert(pr >= 0 && pr < 4096);

@@ -31,22 +31,22 @@ Start with a small file – compression can take a long time.
 Example output (on Windows):
 ```
 c:\>paq8px.exe -8 file.txt
-paq8px v217 (c) 2026, Matt Mahoney et al.
+paq8px v218 (c) 2026, Matt Mahoney et al.
 
-Creating archive file.txt.paq8px217 in single file mode...
+Creating archive file.txt.paq8px218 in single file mode...
 
 Filename: file.txt (111261 bytes)
 Block segmentation:
  0           | text             |    111261 bytes [0 - 111260]
 -----------------------
 Total input size     : 111261
-Total archive size   : 19574
+Total archive size   : 19562
 
-Time 17.12 sec, used 2182 MB (2288274765 bytes) of memory
+Time 17.12 sec, used 2205 MB (2312514422 bytes) of memory
 ```
 
 > [!NOTE]
-> The output archive extension is versioned (e.g., .paq8px217).
+> The output archive extension is versioned (e.g., .paq8px218).
 
 > [!NOTE]
 > You can place the binary anywhere and reference inputs/outputs by path.
@@ -87,14 +87,14 @@ To view available options + detailed help pages, run `paq8px -help`.
 <summary>Click to expand: full <code>paq8px</code> command-line help</summary>
 
 ```
-paq8px v217 (c) 2026, Matt Mahoney et al.
+paq8px v218 (c) 2026, Matt Mahoney et al.
 Free under GPL, http://www.gnu.org/licenses/gpl.txt
 
 Usage:
   to compress       ->   paq8px -LEVEL[FLAGS] [OPTIONS] INPUT [OUTPUT]
-  to decompress     ->   paq8px -d INPUT.paq8px217 [OUTPUT]
-  to test           ->   paq8px -t INPUT.paq8px217 [OUTPUT]
-  to list contents  ->   paq8px -l INPUT.paq8px217
+  to decompress     ->   paq8px -d INPUT.paq8px218 [OUTPUT]
+  to test           ->   paq8px -t INPUT.paq8px218 [OUTPUT]
+  to list contents  ->   paq8px -l INPUT.paq8px218
 
 LEVEL:
   -1 -2 -3 -4          | Compress using less memory (583, 597, 626, 685 MB)
@@ -129,7 +129,7 @@ Misc options:
 Notes:
   INPUT may be FILE, PATH/FILE, or @FILELIST
   OUTPUT is optional: FILE, PATH, PATH/FILE
-  The archive is created in the current folder with .paq8px217 extension if OUTPUT omitted
+  The archive is created in the current folder with .paq8px218 extension if OUTPUT omitted
   FLAGS are case-insensitive and only needed for compression; they may appear in any order
   INPUT must precede OUTPUT; all other OPTIONS may appear anywhere
 
@@ -182,6 +182,7 @@ Detailed Help
       are mixed with the other models.
       When special block types are detected, for each block type an individual LSTM model is created dynamically and
       used within that block type. Each such LSTM model adds approximately 24 MB to the total memory use.
+      The LSTM model is not used for JPEG blocks.
 
   S   Skip RGB color transform for 24/32-bit images.
       Useful when the transform worsens compression.
@@ -248,26 +249,26 @@ Detailed Help
 
   -d  Decompress an archive.
       In single-file mode the content is decompressed, the name of the output is the name of the archive without
-      the .paq8px217 extension.
+      the .paq8px218 extension.
       In multi-file mode first the @LISTFILE is extracted then the rest of the files. Any required folders will
       be created recursively, all files will be extracted with their original names.
       If the output file or files already exist they will be overwritten.
 
       Example: to decompress file.txt to the current folder:
-      paq8px -d file.txt.paq8px217
+      paq8px -d file.txt.paq8px218
 
   -t  Test archive contents by decompressing to memory and comparing with the original data on-the-fly.
       If a file fails the test, the first mismatched position will be printed to screen.
 
       Example: to test archive contents:
-      paq8px -t file.txt.paq8px217
+      paq8px -t file.txt.paq8px218
 
   -l  List archive contents.
       Extracts and prints the embedded @FILELIST (if present).
       Applicable only to multi-file archives.
 
       Example: to list the file list (when the archive was created using @files):
-      paq8px -l files.paq8px217
+      paq8px -l files.paq8px218
 
 ----------------------------------
  7. INPUT and OUTPUT Specification
@@ -288,7 +289,7 @@ Detailed Help
     For compression:
 
     * If omitted, the archive is created in the current directory.
-      The name of the archive: INPUT + paq8px217 extension appended.
+      The name of the archive: INPUT + paq8px218 extension appended.
     * If a filename is given, it is used as the archive name.
     * If a directory is given, the archive is created inside it.
     * If the archive file already exists, it will be overwritten.
@@ -296,20 +297,20 @@ Detailed Help
     For decompression:
 
     * If an output filename is not provided, the output will be named the same as the archive without
-      the paq8px217 extension.
+      the paq8px218 extension.
     * If a filename is given, it is used as the output name.
     * If a directory is given, the restored file will be created inside it (the directory must exist).
     * If the output file(s) already exist, they will be overwritten.
 
   Examples:
 
-  To create data.txt.paq8px217 in current directory:
+  To create data.txt.paq8px218 in current directory:
   paq8px -8 data.txt
 
-  To create archive.paq8px217 in current directory:
-  paq8px -8 data.txt archive.paq8px217
+  To create archive.paq8px218 in current directory:
+  paq8px -8 data.txt archive.paq8px218
 
-  To create data.txt.paq8px217 in results/ directory:
+  To create data.txt.paq8px218 in results/ directory:
   paq8px -8 data.txt results/
 
 ---------------------------------
@@ -405,7 +406,7 @@ A `paq8px` archive stores one or more files in a highly compressed format.
 
 ### How to recognize it
 
-The file extension reflects the exact `paq8px` version that created it (e.g., `.paq8px217`).  
+The file extension reflects the exact `paq8px` version that created it (e.g., `.paq8px218`).  
 You can also check the header: if the first bytes are "paq8px", the file is likely a `paq8px` archive.  
 Exact version information cannot be inferred from the archive content: the archive header does not encode the specific `paq8px` version used. Only the file extension reflects the version.
 
@@ -556,22 +557,22 @@ Benchmark results are provided on various corpora for comparison with other comp
 Rankings are based solely on compression ratio, not speed or memory usage. They are intended to show reference compressed sizes achieved on these datasets.  
 Results are drawn from official listings where available, or from community testing when benchmarks are no longer maintained.  
 Note: paq8px was executed on the benchmark files typically with options -8 or -9 for medium and -12L, -12LT for higher compression ratio. The most extreme option was not tested (-12L with -lstmlayers=5).  
-Results last verified: September 26, 2026.
+Results last verified: December 10, 2026.
 
 Summary:
 
 | Corpus / Benchmark                               | Version | Rank |
 |:-------------------------------------------------|:--------|-----:|
-| Calgary                                          | v217    |  #1  |
-| Canterbury                                       | v217    |  #1  |
-| Silesia                                          | v217    |  #1  |
+| Calgary                                          | v218    |  #1  |
+| Canterbury                                       | v218    |  #1  |
+| Silesia                                          | v218    |  #1  |
 | RareWares test samples (16-bit stereo audio)     | v217    |  --  |
 | Kodak Lossless True Color Image Suite            | v217    |  #1  |
 | ImgInfo RGB test set                             | v216    |  #1  |
 | Lossless Photo Compression Benchmark (LPCB)      | v216    |  #1  |
 | Large Text Compression Benchmark (LTCB)          | v206    | #20  |
 | Darek's corpus (DBA)                             | v216    |  #1  |
-| Maximumcompression benchmark                     | v217    |  #1  |
+| Maximumcompression benchmark                     | v218    |  #1  |
 | SuperCompression.org Archivers Chart             | v208fix1|  #1  |
 | fenwik9 benchmark by Sportman                    | v210    |  #1  |
 | World English Bible benchmark by Sportman        | v208fix1|  #1  |
@@ -585,29 +586,29 @@ The Calgary corpus does not have an official maintained ranking, and most publis
 Below are compressed sizes under various options, compared to `cmix v21` as reference.
 
 
-| File                             |  (v217) -8 | (v217) -12L |(v217) -12LT |(v209) -12RT | cmix v21 (pure) | cmix v21 (with dict) |
+| File                             |  (v218) -8 | (v218) -12L |(v218) -12LT |(v209) -12RT | cmix v21 (pure) | cmix v21 (with dict) |
 |:---------------------------------|-----------:|------------:|------------:|------------:|----------------:|---------------------:|
-| bib                              |      19574 |       19523 |       17484 |       17376 |           19746 |                17180 |
-| book1                            |     182977 |      181215 |      175405 |      163431 |          182429 |               173709 |
-| book2                            |     113553 |      112846 |      108512 |      106668 |          113286 |               105918 |
-| geo                              |      41988 |       41782 |       41794 |       42367 |           42651 |                42760 |
-| news                             |      82777 |       82480 |       78277 |       77166 |           82869 |                76389 |
-| obj1                             |       6969 |        6904 |        6760 |        6892 |            7154 |                 7053 |
-| obj2                             |      40353 |       39538 |       39229 |       39950 |           40380 |                40139 |
-| paper1                           |      12349 |       12313 |       11037 |       10749 |           12449 |                10831 |
-| paper2                           |      19531 |       19466 |       17467 |       16589 |           19636 |                17169 |
+| bib                              |      19562 |       19506 |       17459 |       17376 |           19746 |                17180 |
+| book1                            |     182747 |      181084 |      175282 |      163431 |          182429 |               173709 |
+| book2                            |     113384 |      112685 |      108365 |      106668 |          113286 |               105918 |
+| geo                              |      41980 |       41774 |       41785 |       42367 |           42651 |                42760 |
+| news                             |      82693 |       82386 |       78201 |       77166 |           82869 |                76389 |
+| obj1                             |       6972 |        6905 |        6759 |        6892 |            7154 |                 7053 |
+| obj2                             |      40350 |       39533 |       39216 |       39950 |           40380 |                40139 |
+| paper1                           |      12326 |       12290 |       11019 |       10749 |           12449 |                10831 |
+| paper2                           |      19521 |       19451 |       17450 |       16589 |           19636 |                17169 |
 | pic                              |      16907 |       16908 |       16908 |       19677 |           21487 |                21883 |
-| progc                            |       8863 |        8805 |        8197 |        8189 |            8900 |                 8193 |
-| progl                            |       9487 |        9441 |        8861 |        8864 |            9524 |                 8788 |
-| progp                            |       6329 |        6277 |        6036 |        6097 |            6395 |                 6126 |
-| trans                            |      10966 |       10929 |       10041 |       10045 |           10822 |                 9990 |
-|**Total compressed size**         |**572'623** | **568'427** | **546'008** | **534'060** |     **577'728** |          **546'128** |
-|**Compression time (approx. sec)**|    **302** |     **783** |    **1155** |    **1567** |        **3746** |              **n/a** |
+| progc                            |       8796 |        8744 |        8141 |        8189 |            8900 |                 8193 |
+| progl                            |       9373 |        9330 |        8749 |        8864 |            9524 |                 8788 |
+| progp                            |       6263 |        6209 |        5972 |        6097 |            6395 |                 6126 |
+| trans                            |      10954 |       10919 |       10024 |       10045 |           10822 |                 9990 |
+|**Total compressed size**         |**571'828** | **567'724** | **545'330** | **534'060** |     **577'728** |          **546'128** |
+|**Compression time (approx. sec)**|    **286** |     **785** |    **1132** |    **1567** |        **3746** |              **n/a** |
 
-With fair options (`-12L`), `paq8px v217` surpasses `cmix v21` (pure, with no dictionary pre-processing).  
+With fair options (`-12L`), `paq8px v218` surpasses `cmix v21` (pure, with no dictionary pre-processing).  
 With external data (v209 `-12RT` vs `cmix v21` with dictionary preprocessing), results surpass cmix even more, but these should be excluded for fairness (see [Benchmarking Notes](#benchmarking-notes)).
 
-At the time of writing, `paq8px v217` likely ranks #1 on the Calgary corpus.
+At the time of writing, `paq8px v218` likely ranks #1 on the Calgary corpus.
 
 ### Canterbury corpus
 
@@ -615,47 +616,46 @@ The same general notes apply to the Canterbury corpus as to the Calgary corpus.
 
 Below are compressed sizes under various options, compared to `cmix v21`.
 
-| File                             | (v217) -8 |(v217) -12L |(v217) -12LT | (v209) -12RT | cmix v21 (pure) | cmix v21 (with dict) |
+| File                             | (v218) -8 |(v218) -12L |(v218) -12LT | (v209) -12RT | cmix v21 (pure) | cmix v21 (with dict) |
 |:---------------------------------|----------:|-----------:|------------:|-------------:|----------------:|---------------------:|
-| alice29.txt                      |     33037 |      32830 |       31110 |        28317 |           33360 |                31076 |
-| asyoulik.txt                     |     31486 |      31405 |       29578 |        28062 |           31665 |                29434 |
-| cp.html                          |      5405 |       5394 |        4739 |         4720 |            5478 |                 4746 |
-| fields.c                         |      2029 |       2021 |        1856 |         1848 |            2087 |                 1909 |
-| grammar.lsp                      |       865 |        867 |         752 |          732 |             874 |                  771 |
-| kennedy.xls                      |      8039 |       7670 |        7666 |         7972 |            7926 |                 7955 |
-| lcet10.txt                       |     78955 |      78670 |       74496 |        72594 |           79550 |                73365 |
-| plrabn12.txt                     |    117355 |     116613 |      112466 |       108648 |          116984 |               112263 |
+| alice29.txt                      |     32750 |      32612 |       30897 |        28317 |           33360 |                31076 |
+| asyoulik.txt                     |     31450 |      31371 |       29555 |        28062 |           31665 |                29434 |
+| cp.html                          |      5386 |       5377 |        4723 |         4720 |            5478 |                 4746 |
+| fields.c                         |      2011 |       2003 |        1841 |         1848 |            2087 |                 1909 |
+| grammar.lsp                      |       850 |        852 |         738 |          732 |             874 |                  771 |
+| kennedy.xls                      |      8033 |       7661 |        7656 |         7972 |            7926 |                 7955 |
+| lcet10.txt                       |     78880 |      78576 |       74408 |        72594 |           79550 |                73365 |
+| plrabn12.txt                     |    117267 |     116527 |      112386 |       108648 |          116984 |               112263 |
 | ptt5                             |     16907 |      16908 |       16908 |        19677 |           21487 |                21883 |
-| sum                              |      6642 |       6625 |        6481 |         6679 |            6968 |                 6870 |
-| xargs.1                          |      1297 |       1296 |        1097 |         1061 |            1326 |                 1123 |
-|**Total compressed size**         |**302'017**| **300'299**| **287'149** |  **280'310** |     **307'705** |          **291'395** |
-|**Compression time (approx. sec)**|    **257**|     **687**|     **978** |     **1352** |        **3354** |              **n/a** |
+| sum                              |      6633 |       6611 |        6471 |         6679 |            6968 |                 6870 |
+| xargs.1                          |      1297 |       1295 |        1099 |         1061 |            1326 |                 1123 |
+|**Total compressed size**         |**301'464**| **299'793**| **286'682** |  **280'310** |     **307'705** |          **291'395** |
+|**Compression time (approx. sec)**|    **241**|     **674**|     **961** |     **1352** |        **3354** |              **n/a** |
 
-At the time of writing, `paq8px v217` likely ranks #1 on the Canterbury corpus.
+At the time of writing, `paq8px v218` likely ranks #1 on the Canterbury corpus.
 
 ### Silesia corpus
 
-`paq8px v217` **ranks #1** in [The Silesia Open Source Compression Benchmark](https://mattmahoney.net/dc/silesia.html) at the time of writing.
+`paq8px v218` **ranks #1** in [The Silesia Open Source Compression Benchmark](https://mattmahoney.net/dc/silesia.html) at the time of writing.
 
-Results for `paq8px v216` and `v217` together with `cmix v21` as reference:
+Results for `paq8px v217` and `v218` together with `cmix v21` as reference:
 
-|                                  |                |                |    precomp v0.4.7 -cn  |
-| File                             | (v216) -12L    | (v217) -12L    | + cmix v21 (with dict) |
+| File                             | (v217) -12L    | (v218) -12L    | precomp v0.4.7 -cn +<br>cmix v21 (with dict) |
 |:---------------------------------|---------------:|---------------:|-----------------------:|
-| dickens                          |      1'860'101 |      1'856'083 |              1'802'071 |
-| mozilla                          |      6'094'557 |      6'033'960 |              6'634'210 |
-| mr                               |      1'750'655 |      1'748'035 |              1'828'423 |
-| nci                              |        776'695 |        769'223 |                781'325 |
-| ooffice                          |      1'212'236 |      1'205'106 |              1'221'977 |
-| osdb                             |      1'968'991 |      1'955'091 |              1'963'597 |
-| reymont                          |        699'475 |        697'441 |                704'817 |
-| samba                            |      1'587'741 |      1'577'938 |              1'588'875 |
-| sao                              |      3'723'900 |      3'719'241 |              3'726'502 |
-| webster                          |      4'401'762 |      4'372'457 |              4'271'915 |
-| xml                              |        245'766 |        244'861 |                233'696 |
-| x-ray                            |      3'503'592 |      3'502'570 |              3'503'686 |
-|**Total compressed size**         | **27'825'471** | **27'682'006** |         **28'261'094** |
-|**Compression time (approx. sec)**|     **63'449** |     **64'402** |                 **n/a**|
+| dickens                          |      1'856'083 |      1'852'861 |              1'802'071 |
+| mozilla                          |      6'033'960 |      6'001'978 |              6'634'210 |
+| mr                               |      1'748'035 |      1'748'062 |              1'828'423 |
+| nci                              |        769'223 |        701'686 |                781'325 |
+| ooffice                          |      1'205'106 |      1'205'184 |              1'221'977 |
+| osdb                             |      1'955'091 |      1'955'413 |              1'963'597 |
+| reymont                          |        697'441 |        675'481 |                704'817 |
+| samba                            |      1'577'938 |      1'563'703 |              1'588'875 |
+| sao                              |      3'719'241 |      3'719'105 |              3'726'502 |
+| webster                          |      4'372'457 |      4'370'696 |              4'271'915 |
+| xml                              |        244'861 |        244'571 |                233'696 |
+| x-ray                            |      3'502'570 |      3'502'479 |              3'503'686 |
+|**Total compressed size**         | **27'682'006** | **27'541'219** |         **28'261'094** |
+|**Compression time (approx. sec)**|     **64'402** |     **61'394** |                 **n/a**|
 
 Here `paq8px` produced a smaller total compressed size than `cmix v21`, even though the cmix results include preprocessing with precomp and dictionary data.
 
@@ -719,6 +719,7 @@ Results for `paq8px v215` and `paq8px v217` together with `OptimFrog` as referen
 
 *OptimFrog: ofr --encode --preset max %1
 
+The benchmark has not been re-run for `paq8px v218`.
 These test samples are not used for broader benchmarking. The rank of `paq8px` is not known.
 
 ### Kodak Lossless True Color Image Suite
@@ -757,6 +758,7 @@ Results for `paq8px v216` and `paq8px v217`:
 |**Total compressed size**         | **6'665'247** | **6'602'771** | **6'646'252** | **6'593'713** |
 |**Compression time (approx. sec)**|   **1'978**   | **5'941**     |   **2'030**   | **5'942**     |
 
+The benchmark has not been re-run for `paq8px v218`.
 Based on the available results, `paq8px v217` appears to rank #1 among the compared lossless compressors that do not use pre-trained models.
 
 Other compressors for reference:
@@ -788,7 +790,7 @@ Results for `paq8px v215` and `paq8px v216`:
 |**Total compressed size**         | **163'873'851** | **163'810'909** | 
 |**Compression time (approx. sec)**|     **111'420** |     **128'371** |
 
-The benchmark has not been re-run for `paq8px v217`.
+The benchmark has not been re-run for `paq8px v217` or `v218`.
 At the time of writing, `paq8px v217` likely ranks #1 on the ImgInfo RGB test set among lossless compressors with no pre-trained models.
 
 Other compressors for reference:
@@ -823,24 +825,24 @@ The official site was last updated in 2011. At that time `paq8px` **ranked #1**.
 
 See `paq8px` evolution on the MaximumCompression benchmark up until `paq8px v216` in [Darek's post to the encode.su forum](https://encode.su/threads/342-paq8px?p=88359&viewfull=1#post88359) from 2026.
 
-Compressed sizes for v216 and v217 with compression option `-12L`.
+Compressed sizes for v217 and v218 with compression option `-12L`.
 
-| File                     |  (v216) -12L  |  (v217) -12L  |
+| File                     |  (v217) -12L  |  (v218) -12L  |
 |:-------------------------|--------------:|--------------:|
-|A10.jpg                   |       624'068 |       614'387 |
-|acrord32.exe              |       779'254 |       775'742 |
-|english_mc.dic            |       333'055 |       331'399 |
-|FlashMX.pdf               |     1'250'955 |     1'238'817 |
-|fp.log                    |       199'846 |       197'710 |
-|mso97.dll                 |     1'116'964 |     1'112'179 |
-|ohs.doc                   |       451'873 |       437'711 |
-|rafale.bmp                |       440'173 |       438'555 |
-|vcfiu.hlp                 |       244'024 |       238'601 |
-|world95.txt               |       309'208 |       307'926 |
-|**Total compressed size** | **5'749'420** | **5'693'027** |
-|**Compression time (sec)**|    **21'592** |    **17'423** |
+|A10.jpg                   |       614'387 |       614'387 |
+|acrord32.exe              |       775'742 |       775'725 |
+|english_mc.dic            |       331'399 |       330'879 |
+|FlashMX.pdf               |     1'238'817 |     1'238'412 |
+|fp.log                    |       197'710 |       172'993 |
+|mso97.dll                 |     1'112'179 |     1'112'187 |
+|ohs.doc                   |       437'711 |       437'673 |
+|rafale.bmp                |       438'555 |       438'555 |
+|vcfiu.hlp                 |       238'601 |       238'620 |
+|world95.txt               |       307'926 |       307'609 |
+|**Total compressed size** | **5'693'027** | **5'667'040** |
+|**Compression time (sec)**|    **17'423** |    **17'327** |
 
-Based on the available results, `paq8px v217` appears to remain #1 on this benchmark.
+Based on the available results, `paq8px v218` appears to remain #1 on this benchmark.
 
 ### SuperCompression.org Archivers Chart
 
@@ -904,7 +906,7 @@ The table below highlights milestones, contributors, and notable changes over th
 | **2022**     | v207       | **Zoltán Gotthardt**: PNG filtering moved to transform layer; DEC-Alpha detection via object signature; TAR detection/transform; base85 filter (from paq8pxd); structured-text WordModel (linemodel) enhancements; separate LSTM per main context. |
 | **2023**     | v208       | **Zoltán Gotthardt**: TAR detection fixes; new -forcetext option; enhanced 1-bit image model; shifted contexts (fewer in IndirectModel, added to WordModel for TEXT); refactors; Pavel Rosický: AVX512 detection. |
 | **2025**     | v209       | **Zoltán Gotthardt**: Model tweaks (initialized mixer weights; corrected matchmodel context); TEXT detection fixes; build/toolchain updates. |
-| **2026**     | v210–v217  | **Zoltán Gotthardt**: LSTM model enhancements, speed improvements, tuned Audio16BitModel, enhanced 1/8/24/32-bit and JPEG image models, enhanced LinearPredictionModel; introduced SimilarityModel, introduced 3-layer mixer, fixed TIFF detection. |
+| **2026**     | v210–v218  | **Zoltán Gotthardt**: LSTM model enhancements, speed improvements, tuned Audio16BitModel, enhanced 1/8/24/32-bit and JPEG image models, enhanced LinearPredictionModel, NestModel; introduced SimilarityModel, TableModel, introduced 3-layer mixer, fixed TIFF detection, Enhanced PDF parsing. |
 
 This timeline is not exhaustive; see [CHANGELOG](CHANGELOG) for details.
 
