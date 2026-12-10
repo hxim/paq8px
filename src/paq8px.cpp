@@ -8,7 +8,7 @@
 //////////////////////// Versioning ////////////////////////////////////////
 
 #define PROGNAME     "paq8px"
-#define PROGVERSION  "217"  //update version here before publishing your changes
+#define PROGVERSION  "218"  //update version here before publishing your changes
 #define PROGYEAR     "2026"
 
 
@@ -44,9 +44,9 @@ static void printHelp() {
     "  to list contents  ->   " PROGNAME " -l INPUT." PROGNAME PROGVERSION "\n"
     "\n"
     "LEVEL:\n"
-    "  -1 -2 -3 -4          | Compress using less memory (583, 597, 626, 685 MB)\n"
-    "  -5 -6 -7 -8          | Use more memory (801, 1034, 1501, 2433 MB)\n"
-    "  -9 -10 -11 -12       | Use even more memory (4298, 7772, 14719, 24583 MB)\n"
+    "  -1 -2 -3 -4          | Compress using less memory (544, 558, 587, 654 MB)\n"
+    "  -5 -6 -7 -8          | Use more memory (760, 992, 1454, 2378 MB)\n"
+    "  -9 -10 -11 -12       | Use even more memory (4228, 7670, 14555, 24293 MB)\n"
     "  -0                   | Segment and transform only, no compression\n"
     "  -0L                  | Segment and transform then LSTM-only compression (alternative: -lstmonly)\n"
     "\n"
@@ -97,7 +97,7 @@ static void printHelpVerbose() {
     "  Specifying the compression level is needed only for compression - no need to specify it for decompression.\n"
     "  Approximately the same amount of memory will be used during compression and decompression.\n"
     "\n"
-    "  The listed memory usage for each LEVEL (-1 = 583 MB .. -12 = 24583 MB) is typical/indicative for compressing binary\n"
+    "  The listed memory usage for each LEVEL (-1 = 544 MB .. -12 = 24293 MB) is typical/indicative for compressing binary\n"
     "  files with no preprocessing. Actual memory use is lower for text files and higher when a preprocessing step\n"
     "  (segmentation and transformations) requires temporary memory. When special file types are detected, special models\n"
     "  (image, jpg, audio) will be used and thus will require extra RAM.\n"
@@ -313,7 +313,7 @@ static void printHelpVerbose() {
     "       SSE2, SSE3, SSE41, AVX2, AVX512 (on x64)\n"
     "       NEON (on ARM)\n"
     "\n"
-    "    Note that when paq8px is compiled for a specific CPU architecture, the compiler may automatically\n"
+    "    Note, that when paq8px is compiled for a specific CPU architecture, the compiler may automatically\n"
     "    vectorize some parts of the code. While selecting 'NONE' disables all manually optimized SIMD\n"
     "    implementations, the remaining scalar code may still be auto-vectorized by the compiler and\n"
     "    therefore may not be entirely free of vector instructions.\n"
