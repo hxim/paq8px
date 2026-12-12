@@ -9,7 +9,7 @@ option(NATIVECPU "Whether to build for your CPU (vs. general public)" OFF)
 option(DISABLE_ZLIB "Disable zlib re-compression support" OFF)
 option(NDEBUG "Suppress asserts and array bound checks" ON)
 option(ENABLE_WARNINGS "Enable compiler warnings ('diag' mode)" OFF)
-option(ENABLE_THP "Request transparent huge pages for large model tables (Linux)" OFF)
+option(ENABLE_THP "Request transparent huge pages for large model tables (Linux)" ON)
 
 # --------------------------------------
 # Compiler settings
