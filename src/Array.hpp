@@ -6,6 +6,10 @@
 #include <cstdio>
 #include <cassert>
 #include "ProgramChecker.hpp"
+#if defined(EN_TRANSPARENT_HUGE_PAGES)
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
 
 #ifdef NDEBUG
 #define CHECK_INDEX(index, upper_bound)((void) 0)
@@ -19,6 +23,27 @@ static void CHECK_INDEX(uint64_t index, uint64_t upperBound) {
   }
 }
 
+#endif
+
+#if defined(EN_TRANSPARENT_HUGE_PAGES)
+/**
+ * Best-effort hint to back a large allocation with transparent huge pages.
+ * Only blocks of at least 2 MiB can form a huge page, smaller ones are ignored.
+ * calloc() may return an address offset by the malloc chunk header, so the
+ * range is rounded down to the enclosing page while its end stays exact.
+ * Does not change the contents and is a no-op when THP is disabled in the kernel.
+ */
+inline void requestHugePages(void *p, uint64_t bytes) {
+  if( bytes < (UINT64_C(2) << 20) ) {
+    return;
+  }
+  const uintptr_t pageSize = (uintptr_t) sysconf(_SC_PAGESIZE);
+  if( pageSize == 0 || !isPowerOf2(pageSize)) {
+    return; // not a power of two: the alignment mask below would be wrong
+  }
+  const uintptr_t start = (uintptr_t) p & ~(pageSize - 1);
+  (void) madvise((void *) start, size_t((uintptr_t) p - start + bytes), MADV_HUGEPAGE);
+}
 #endif
 
 /**
@@ -116,6 +141,9 @@ void Array<T, Align>::create(uint64_t requestedSize) {
   if( ptr == nullptr ) {
     quit("Out of memory.");
   }
+#if defined(EN_TRANSPARENT_HUGE_PAGES)
+  requestHugePages(ptr, bytesToAllocate);
+#endif
   uint64_t pad = getPadding();
   data = (T *) (((uintptr_t) ptr + pad) & ~(uintptr_t) pad);
   assert(ptr <= (char *) data && (char *) data <= ptr + Align);

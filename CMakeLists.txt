@@ -9,6 +9,7 @@ option(NATIVECPU "Whether to build for your CPU (vs. general public)" OFF)
 option(DISABLE_ZLIB "Disable zlib re-compression support" OFF)
 option(NDEBUG "Suppress asserts and array bound checks" ON)
 option(ENABLE_WARNINGS "Enable compiler warnings ('diag' mode)" OFF)
+option(ENABLE_THP "Request transparent huge pages for large model tables (Linux)" OFF)
 
 # --------------------------------------
 # Compiler settings
@@ -61,6 +62,17 @@ endif()
 # --------------------------------------
 if (NDEBUG)
     add_compile_definitions(NDEBUG)
+endif()
+
+# --------------------------------------
+# Transparent huge pages
+# --------------------------------------
+if (ENABLE_THP)
+    if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        add_compile_definitions(EN_TRANSPARENT_HUGE_PAGES)
+    else()
+        message(STATUS "Transparent huge pages: not available on ${CMAKE_SYSTEM_NAME}")
+    endif()
 endif()
 
 # --------------------------------------
@@ -176,5 +188,6 @@ message(STATUS "  NATIVECPU: ${NATIVECPU}")
 message(STATUS "  DISABLE_ZLIB: ${DISABLE_ZLIB}")
 message(STATUS "  NDEBUG: ${NDEBUG}")
 message(STATUS "  ENABLE_WARNINGS: ${ENABLE_WARNINGS}")
+message(STATUS "  ENABLE_THP: ${ENABLE_THP}")
 message(STATUS "  Architecture: ${CMAKE_SYSTEM_PROCESSOR}")
 message(STATUS "  C++ Standard: ${CMAKE_CXX_STANDARD}")
