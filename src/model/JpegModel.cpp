@@ -1019,6 +1019,25 @@ JpegResult JpegModel::update() {
           y = 0;
         }
       }
+
+      // `coefficientBuffer` and `cBuf2` are read back by up to `blockN`
+      // entries (the north block, see `updatePredictions()`), and `blockN`
+      // is up to one MCU row: `mcuSize * width` coefficients. Grow both buffers
+      // to hold an MCU row plus one MCU. Even the largest possible JPEG
+      // (65535 px wide, 10 blocks per MCU) needs at most 0x80'0000 entries,
+      // 40 MiB for both buffers, small next to the context memory; a 16k px
+      // wide photo needs 2.5 MiB.
+      const uint32_t needed = mcuSize * (width + 1);
+      uint32_t newSize = coefficientBuffer.size();
+      if (needed > newSize) {
+        do {
+          newSize <<= 1;
+        } while (newSize < needed);
+        coefficientBuffer.setSize(newSize);
+        cBuf2.setSize(newSize);
+        coefficientBuffer.reset();
+        cBuf2.reset();
+      }
     }
   }
 
