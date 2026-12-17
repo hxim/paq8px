@@ -23,6 +23,14 @@ class VectorFunctions_AVX2: public VectorFunctions_Scalar
     size_t const len
   ) override;
 
+  virtual void MatVec(
+    const float* x,
+    const float* matrix,
+    size_t rows,
+    size_t len,
+    float* out
+  ) override;
+
   virtual float SumOfSquares(
     float* array,
     size_t array_length
@@ -105,17 +113,6 @@ class VectorFunctions_AVX2: public VectorFunctions_Scalar
   virtual float ComputeMaxLogit(
     float* result,
     size_t result_length
-  ) override;
-
-  virtual void MatvecThenSoftmax(
-    float* hidden,
-    float* logits,
-    float* output_weights,
-    float* output,
-    float* output_bias,
-    size_t const concatenated_hidden_size,
-    size_t const vocabulary_size,
-    size_t const output_offset
   ) override;
 
   void virtual Softmax(

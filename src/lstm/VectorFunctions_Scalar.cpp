@@ -114,6 +114,17 @@ float VectorFunctions_Scalar::DotProduct(
 }
 
 
+void VectorFunctions_Scalar::MatVec(
+  const float* x,
+  const float* matrix,
+  size_t rows,
+  size_t len,
+  float* out)
+{
+  for (size_t r = 0; r < rows; r++)
+    out[r] = DotProduct(x, &matrix[r * len], len);
+}
+
 float VectorFunctions_Scalar::SumOfSquares(float* array, size_t array_length)
 {
   float sum0 = 0.0f, sum1 = 0.0f, sum2 = 0.0f, sum3 = 0.0f;
@@ -355,14 +366,11 @@ void VectorFunctions_Scalar::MatvecThenSoftmax(
   size_t const output_offset
 )
 {
-  // Compute logits via dot products
-  for (size_t i = 0; i < vocabulary_size; i++) {   // 256 iterations
-    logits[output_offset + i] = DotProduct( // logits[sequence_position * 256 + i]
-      &hidden[0],
-      &output_weights[i * concatenated_hidden_size],
-      concatenated_hidden_size // 400
-    ) + output_bias[i];
-  }
+  // Compute logits via dot products: logits[sequence_position * 256 + i]
+  float* logits_at_offset = &logits[output_offset];
+  MatVec(&hidden[0], &output_weights[0], vocabulary_size, concatenated_hidden_size, logits_at_offset); // 256 rows of 400
+  for (size_t i = 0; i < vocabulary_size; i++)
+    logits_at_offset[i] += output_bias[i];
 
   // Find max logit for numerical stability
   float max_logit = ComputeMaxLogit(&logits[output_offset], vocabulary_size);

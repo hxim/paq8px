@@ -21,6 +21,14 @@ class VectorFunctions_Scalar : public VectorFunctions
     size_t const len
   ) override;
 
+  virtual void MatVec(
+    const float* x,
+    const float* matrix,
+    size_t rows,
+    size_t len,
+    float* out
+  ) override;
+
   virtual float SumOfSquares(
     float* array,
     size_t array_length

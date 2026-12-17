@@ -56,6 +56,46 @@ float VectorFunctions_SSE2::DotProduct(
   return horizontal_sum(sum_low, sum_high);
 }
 
+void VectorFunctions_SSE2::MatVec(
+  const float* x,
+  const float* matrix,
+  size_t rows,
+  size_t len,
+  float* out)
+{
+  size_t r = 0;
+  for (; r + 4 <= rows; r += 4) {
+    const float* w0 = &matrix[r * len];
+    const float* w1 = w0 + len;
+    const float* w2 = w1 + len;
+    const float* w3 = w2 + len;
+    __m128 lo0 = _mm_setzero_ps(), hi0 = _mm_setzero_ps();
+    __m128 lo1 = _mm_setzero_ps(), hi1 = _mm_setzero_ps();
+    __m128 lo2 = _mm_setzero_ps(), hi2 = _mm_setzero_ps();
+    __m128 lo3 = _mm_setzero_ps(), hi3 = _mm_setzero_ps();
+
+    for (size_t i = 0; i < len; i += 8) {
+      const __m128 xlo = _mm_load_ps(x + i);
+      const __m128 xhi = _mm_load_ps(x + i + 4);
+      lo0 = _mm_add_ps(lo0, _mm_mul_ps(xlo, _mm_load_ps(w0 + i)));
+      hi0 = _mm_add_ps(hi0, _mm_mul_ps(xhi, _mm_load_ps(w0 + i + 4)));
+      lo1 = _mm_add_ps(lo1, _mm_mul_ps(xlo, _mm_load_ps(w1 + i)));
+      hi1 = _mm_add_ps(hi1, _mm_mul_ps(xhi, _mm_load_ps(w1 + i + 4)));
+      lo2 = _mm_add_ps(lo2, _mm_mul_ps(xlo, _mm_load_ps(w2 + i)));
+      hi2 = _mm_add_ps(hi2, _mm_mul_ps(xhi, _mm_load_ps(w2 + i + 4)));
+      lo3 = _mm_add_ps(lo3, _mm_mul_ps(xlo, _mm_load_ps(w3 + i)));
+      hi3 = _mm_add_ps(hi3, _mm_mul_ps(xhi, _mm_load_ps(w3 + i + 4)));
+    }
+
+    out[r + 0] = horizontal_sum(lo0, hi0);
+    out[r + 1] = horizontal_sum(lo1, hi1);
+    out[r + 2] = horizontal_sum(lo2, hi2);
+    out[r + 3] = horizontal_sum(lo3, hi3);
+  }
+  for (; r < rows; r++)
+    out[r] = DotProduct(x, &matrix[r * len], len);
+}
+
 float VectorFunctions_SSE2::SumOfSquares(float* array, size_t array_length)
 {
   __m128 sum_vec0 = _mm_setzero_ps();
@@ -281,34 +321,43 @@ void VectorFunctions_SSE2::BackpropagateErrors(
   float* pre_activation_gradients,  // Current layer errors
   float* grad_store)                // Where to accumulate gradients
 {
-  for (size_t i = 0; i < len; i += 8) {
-    __m128 grad0_vec = _mm_load_ps(&grad_store[i]);
-    __m128 grad1_vec = _mm_load_ps(&grad_store[i + 4]);
-
-    // for better precision calculate the sum then add to the existing grads
-    __m128 sum0 = _mm_setzero_ps(); 
+  size_t i = 0;
+  for (; i + 16 <= len; i += 16) {
+    __m128 sum0 = _mm_setzero_ps();
     __m128 sum1 = _mm_setzero_ps();
+    __m128 sum2 = _mm_setzero_ps();
+    __m128 sum3 = _mm_setzero_ps();
 
-    size_t weight_idx = base_offset + i;
-    for (size_t i = 0; i < len; i++) {
-      __m128 g = _mm_set1_ps(pre_activation_gradients[i]);
-
-      __m128 w0 = _mm_load_ps(&weights[weight_idx]);
-      __m128 prod0 = _mm_mul_ps(g, w0);
-      sum0 = _mm_add_ps(sum0, prod0);
-
-      __m128 w1 = _mm_load_ps(&weights[weight_idx + 4]);
-      __m128 prod1 = _mm_mul_ps(g, w1);
-      sum1 = _mm_add_ps(sum1, prod1);
-
-      weight_idx += component_input_dim;
+    const float* w = &weights[base_offset + i];
+    for (size_t k = 0; k < len; k++) {
+      const __m128 g = _mm_set1_ps(pre_activation_gradients[k]);
+      sum0 = _mm_add_ps(sum0, _mm_mul_ps(g, _mm_load_ps(w)));
+      sum1 = _mm_add_ps(sum1, _mm_mul_ps(g, _mm_load_ps(w + 4)));
+      sum2 = _mm_add_ps(sum2, _mm_mul_ps(g, _mm_load_ps(w + 8)));
+      sum3 = _mm_add_ps(sum3, _mm_mul_ps(g, _mm_load_ps(w + 12)));
+      w += component_input_dim;
     }
 
-    grad0_vec = _mm_add_ps(grad0_vec, sum0);
-    grad1_vec = _mm_add_ps(grad1_vec, sum1);
+    // for better precision calculate the sum then add to the existing grads
+    _mm_store_ps(&grad_store[i], _mm_add_ps(_mm_load_ps(&grad_store[i]), sum0));
+    _mm_store_ps(&grad_store[i + 4], _mm_add_ps(_mm_load_ps(&grad_store[i + 4]), sum1));
+    _mm_store_ps(&grad_store[i + 8], _mm_add_ps(_mm_load_ps(&grad_store[i + 8]), sum2));
+    _mm_store_ps(&grad_store[i + 12], _mm_add_ps(_mm_load_ps(&grad_store[i + 12]), sum3));
+  }
+  for (; i < len; i += 8) {
+    __m128 sum0 = _mm_setzero_ps();
+    __m128 sum1 = _mm_setzero_ps();
 
-    _mm_store_ps(&grad_store[i], grad0_vec);
-    _mm_store_ps(&grad_store[i + 4], grad1_vec);
+    const float* w = &weights[base_offset + i];
+    for (size_t k = 0; k < len; k++) {
+      const __m128 g = _mm_set1_ps(pre_activation_gradients[k]);
+      sum0 = _mm_add_ps(sum0, _mm_mul_ps(g, _mm_load_ps(w)));
+      sum1 = _mm_add_ps(sum1, _mm_mul_ps(g, _mm_load_ps(w + 4)));
+      w += component_input_dim;
+    }
+
+    _mm_store_ps(&grad_store[i], _mm_add_ps(_mm_load_ps(&grad_store[i]), sum0));
+    _mm_store_ps(&grad_store[i + 4], _mm_add_ps(_mm_load_ps(&grad_store[i + 4]), sum1));
   }
 }
 
@@ -454,37 +503,6 @@ float VectorFunctions_SSE2::ComputeMaxLogit(
   float maxlogit = _mm_cvtss_f32(max_logit_vec);
   return maxlogit;
 }
-
-void VectorFunctions_SSE2::MatvecThenSoftmax(
-  float* hidden,
-  float* logits,
-  float* output_weights,
-  float* output,
-  float* output_bias,
-  size_t const concatenated_hidden_size,
-  size_t const vocabulary_size,
-  size_t const output_offset)
-{
-  // Compute logits via dot products
-  for (size_t i = 0; i < vocabulary_size; i++) {
-    logits[output_offset + i] = DotProduct(
-      &hidden[0],
-      &output_weights[i * concatenated_hidden_size],
-      concatenated_hidden_size
-    ) + output_bias[i];
-  }
-
-  // Find max logit for numerical stability
-  float max_logit = ComputeMaxLogit(&logits[output_offset], vocabulary_size);
-
-  // Compute softmax
-  Softmax(
-    &logits[output_offset],
-    &output[output_offset],
-    vocabulary_size,
-    max_logit);
-}
-
 
 void VectorFunctions_SSE2::Softmax(
   float* logits,

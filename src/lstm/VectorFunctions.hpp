@@ -31,6 +31,15 @@ public:
     size_t const len
   ) = 0;
 
+  // out[r] = DotProduct(x, &matrix[r * len], len) for each r in [0, rows).
+  virtual void MatVec(
+    const float* x,
+    const float* matrix,
+    size_t rows,
+    size_t len,
+    float* out
+  ) = 0;
+
   virtual float SumOfSquares(
     float* array,
     size_t array_length

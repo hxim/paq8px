@@ -7,7 +7,9 @@ float LstmLayer_Rand(float const range) {
 
 std::unique_ptr<VectorFunctions> CreateVectorFunctions(SIMDType simd) {
 #ifdef X64_SIMD_AVAILABLE
-  if (simd >= SIMDType::SIMD_AVX2)
+  if (simd >= SIMDType::SIMD_AVX512)
+    return std::make_unique<VectorFunctions_AVX512>();
+  else if (simd >= SIMDType::SIMD_AVX2)
     return std::make_unique<VectorFunctions_AVX2>();
   else if (simd >= SIMDType::SIMD_SSE2)
     return std::make_unique<VectorFunctions_SSE2>();
@@ -24,7 +26,9 @@ std::unique_ptr<Adam> CreateOptimizer(
   float base_lr)
 {
 #ifdef X64_SIMD_AVAILABLE
-  if (simd >= SIMDType::SIMD_AVX2)
+  if (simd >= SIMDType::SIMD_AVX512)
+    return std::make_unique<Adam_AVX512>(length, w, g, base_lr);
+  else if (simd >= SIMDType::SIMD_AVX2)
     return std::make_unique<Adam_AVX>(length, w, g, base_lr);
   else if (simd >= SIMDType::SIMD_SSE2)
     return std::make_unique<Adam_SSE2>(length, w, g, base_lr);
@@ -132,16 +136,14 @@ void LstmComponent::ForwardPass(
   float* activations_at_seq_pos = &activations[sequence_position * hidden_size];                // sequence_position * 200
 
   const float* embed_ptr = &symbol_embeddings[input_symbol]; // Embedding lookup for this cell
-  const float* weight_ptr = &weights[0];
-  const float* bias_ptr = &bias[0];
+
+  // DotProduct(input, hidden_weights) for each of the 200 cells
+  vectorFunctions->MatVec(layer_input_ptr, &weights[0], hidden_size, component_input_dim, normalized_values_at_seq_pos);
 
   for (size_t i = 0; i < hidden_size; i++) { // 200 iterations
-    // Compute: embedding_value + bias_value + DotProduct(input, hidden_weights)
-    normalized_values_at_seq_pos[i] = vectorFunctions->DotProduct(layer_input_ptr, weight_ptr, component_input_dim) + (*embed_ptr) + (*bias_ptr);
-
+    // Compute: DotProduct(input, hidden_weights) + embedding_value + bias_value
+    normalized_values_at_seq_pos[i] = normalized_values_at_seq_pos[i] + (*embed_ptr) + bias[i];
     embed_ptr += vocabulary_size; // + 256
-    weight_ptr += component_input_dim;   // + (200 or 400)
-    bias_ptr++;
   }
 
   const float sum_of_squares = vectorFunctions->SumOfSquares(normalized_values_at_seq_pos, hidden_size);

@@ -352,7 +352,7 @@ Detailed Help
     Normally, the highest usable SIMD instruction set is detected and used automatically.
 
     - for the CM mixer - supported: SSE2, AVX2, AVX512, ARM NEON
-    - for neural network operations in the LSTM model - supported: SSE2, AVX2
+    - for neural network operations in the LSTM model - supported: SSE2, AVX2, AVX512
     - for the LMS and OLS predictors (used mainly in image and audio models) - supported: SSE3.
     - for the SimilarityModel: AVX2, SSE41.
 

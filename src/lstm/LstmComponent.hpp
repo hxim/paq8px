@@ -7,8 +7,10 @@
 #ifdef X64_SIMD_AVAILABLE
 #include "Adam_SSE2.hpp"
 #include "Adam_AVX.hpp"
+#include "Adam_AVX512.hpp"
 #include "VectorFunctions_SSE2.hpp"
 #include "VectorFunctions_AVX2.hpp"
+#include "VectorFunctions_AVX512.hpp"
 #endif
 
 #include "SqrtLearningRateDecay.hpp"
