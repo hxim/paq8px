@@ -27,16 +27,6 @@ static inline float horizontal_sum(__m256 sum_vec) {
   return _mm_cvtss_f32(sum128);
 }
 
-AVX512_TARGET
-static inline __m256 low_half(__m512 v) {
-  return _mm512_castps512_ps256(v);
-}
-
-AVX512_TARGET
-static inline __m256 high_half(__m512 v) {
-  return _mm256_castpd_ps(_mm512_extractf64x4_pd(_mm512_castps_pd(v), 1));
-}
-
 // 8 floats from `lo` in the low half and 8 floats from `hi` in the high half.
 AVX512_TARGET
 static inline __m512 load_pair(const float* lo, const float* hi) {
@@ -48,6 +38,31 @@ static inline __m512 load_pair(const float* lo, const float* hi) {
 AVX512_TARGET
 static inline __m512 load_twice(const float* p) {
   return _mm512_castpd_ps(_mm512_broadcast_f64x4(_mm256_castps_pd(_mm256_loadu_ps(p))));
+}
+
+// Reduces 16 row accumulators to their 16 row sums in one register, lane k = row k.
+// Each row is reduced exactly like horizontal_sum(): with s[0..7] its 8 lanes,
+//   a[k] = s[k] + s[k+4], b0 = a[0] + a[2], b1 = a[1] + a[3], sum = b0 + b1
+// (float addition is commutative, so the operand order inside each add does not matter).
+// Expected layout: lo_e holds row e (low half) and row e+4 (high half),
+//                  hi_e holds row e+8 (low half) and row e+12 (high half), e = 0..3.
+AVX512_TARGET
+static inline __m512 reduce_16_rows(
+  __m512 lo0, __m512 lo1, __m512 lo2, __m512 lo3,
+  __m512 hi0, __m512 hi1, __m512 hi2, __m512 hi3)
+{
+  // Step 1: per 128-bit lane, a[0..3] of one row. Lanes of p_e: rows e, e+4, e+8, e+12.
+  const __m512 p0 = _mm512_add_ps(_mm512_shuffle_f32x4(lo0, hi0, _MM_SHUFFLE(2, 0, 2, 0)), _mm512_shuffle_f32x4(lo0, hi0, _MM_SHUFFLE(3, 1, 3, 1)));
+  const __m512 p1 = _mm512_add_ps(_mm512_shuffle_f32x4(lo1, hi1, _MM_SHUFFLE(2, 0, 2, 0)), _mm512_shuffle_f32x4(lo1, hi1, _MM_SHUFFLE(3, 1, 3, 1)));
+  const __m512 p2 = _mm512_add_ps(_mm512_shuffle_f32x4(lo2, hi2, _MM_SHUFFLE(2, 0, 2, 0)), _mm512_shuffle_f32x4(lo2, hi2, _MM_SHUFFLE(3, 1, 3, 1)));
+  const __m512 p3 = _mm512_add_ps(_mm512_shuffle_f32x4(lo3, hi3, _MM_SHUFFLE(2, 0, 2, 0)), _mm512_shuffle_f32x4(lo3, hi3, _MM_SHUFFLE(3, 1, 3, 1)));
+
+  // Step 2: per 128-bit lane, (b0, b1) of p_e's row and (b0, b1) of p_{e+1}'s row.
+  const __m512 q01 = _mm512_add_ps(_mm512_shuffle_ps(p0, p1, _MM_SHUFFLE(1, 0, 1, 0)), _mm512_shuffle_ps(p0, p1, _MM_SHUFFLE(3, 2, 3, 2)));
+  const __m512 q23 = _mm512_add_ps(_mm512_shuffle_ps(p2, p3, _MM_SHUFFLE(1, 0, 1, 0)), _mm512_shuffle_ps(p2, p3, _MM_SHUFFLE(3, 2, 3, 2)));
+
+  // Step 3: b0 + b1. Element e of 128-bit lane L comes from p_e's lane L, i.e. row 4*L + e.
+  return _mm512_add_ps(_mm512_shuffle_ps(q01, q23, _MM_SHUFFLE(2, 0, 2, 0)), _mm512_shuffle_ps(q01, q23, _MM_SHUFFLE(3, 1, 3, 1)));
 }
 
 // Same as VectorFunctions_AVX2::DotProduct.
@@ -86,40 +101,52 @@ void VectorFunctions_AVX512::MatVec(
   size_t len,
   float* out)
 {
-  // Two rows per register (row A in the low half, row B in the high half): every
-  // row keeps the 8-lane accumulator and summation order of DotProduct, so the
-  // results are bit-identical. Eight rows per pass give four dependency chains.
+  // Two rows per register (one row in the low half, another in the high half): every
+  // row keeps the 8-lane accumulator and summation order of DotProduct, and
+  // reduce_16_rows() reduces it like horizontal_sum(), so the results are
+  // bit-identical to the AVX2 path. 16 rows per pass give eight dependency chains
+  // and one transposed reduction + one store instead of 16 scalar reductions.
   size_t r = 0;
-  for (; r + 8 <= rows; r += 8) {
-    const float* w0 = &matrix[r * len];
-    const float* w1 = w0 + len;
-    const float* w2 = w1 + len;
-    const float* w3 = w2 + len;
-    const float* w4 = w3 + len;
-    const float* w5 = w4 + len;
-    const float* w6 = w5 + len;
-    const float* w7 = w6 + len;
-    __m512 sum01 = _mm512_setzero_ps();
-    __m512 sum23 = _mm512_setzero_ps();
-    __m512 sum45 = _mm512_setzero_ps();
-    __m512 sum67 = _mm512_setzero_ps();
+  for (; r + 16 <= rows; r += 16) {
+    const float* w = &matrix[r * len];
+    const size_t s4 = 4 * len;
+    __m512 lo0 = _mm512_setzero_ps(), lo1 = _mm512_setzero_ps(), lo2 = _mm512_setzero_ps(), lo3 = _mm512_setzero_ps();
+    __m512 hi0 = _mm512_setzero_ps(), hi1 = _mm512_setzero_ps(), hi2 = _mm512_setzero_ps(), hi3 = _mm512_setzero_ps();
 
     for (size_t i = 0; i < len; i += 8) {
       const __m512 xv = load_twice(x + i);
-      sum01 = _mm512_add_ps(sum01, _mm512_mul_ps(xv, load_pair(w0 + i, w1 + i)));
-      sum23 = _mm512_add_ps(sum23, _mm512_mul_ps(xv, load_pair(w2 + i, w3 + i)));
-      sum45 = _mm512_add_ps(sum45, _mm512_mul_ps(xv, load_pair(w4 + i, w5 + i)));
-      sum67 = _mm512_add_ps(sum67, _mm512_mul_ps(xv, load_pair(w6 + i, w7 + i)));
+      const float* w0 = w + i;          // row 0
+      const float* w8 = w0 + 2 * s4;    // row 8
+      lo0 = _mm512_add_ps(lo0, _mm512_mul_ps(xv, load_pair(w0,           w0 + s4)));
+      lo1 = _mm512_add_ps(lo1, _mm512_mul_ps(xv, load_pair(w0 + len,     w0 + s4 + len)));
+      lo2 = _mm512_add_ps(lo2, _mm512_mul_ps(xv, load_pair(w0 + 2 * len, w0 + s4 + 2 * len)));
+      lo3 = _mm512_add_ps(lo3, _mm512_mul_ps(xv, load_pair(w0 + 3 * len, w0 + s4 + 3 * len)));
+      hi0 = _mm512_add_ps(hi0, _mm512_mul_ps(xv, load_pair(w8,           w8 + s4)));
+      hi1 = _mm512_add_ps(hi1, _mm512_mul_ps(xv, load_pair(w8 + len,     w8 + s4 + len)));
+      hi2 = _mm512_add_ps(hi2, _mm512_mul_ps(xv, load_pair(w8 + 2 * len, w8 + s4 + 2 * len)));
+      hi3 = _mm512_add_ps(hi3, _mm512_mul_ps(xv, load_pair(w8 + 3 * len, w8 + s4 + 3 * len)));
     }
 
-    out[r + 0] = horizontal_sum(low_half(sum01));
-    out[r + 1] = horizontal_sum(high_half(sum01));
-    out[r + 2] = horizontal_sum(low_half(sum23));
-    out[r + 3] = horizontal_sum(high_half(sum23));
-    out[r + 4] = horizontal_sum(low_half(sum45));
-    out[r + 5] = horizontal_sum(high_half(sum45));
-    out[r + 6] = horizontal_sum(low_half(sum67));
-    out[r + 7] = horizontal_sum(high_half(sum67));
+    _mm512_storeu_ps(out + r, reduce_16_rows(lo0, lo1, lo2, lo3, hi0, hi1, hi2, hi3));
+  }
+  if (r + 8 <= rows) {
+    // 8 remaining rows (e.g. hidden_size = 200 = 12*16 + 8): same scheme, upper 8 lanes unused.
+    const float* w = &matrix[r * len];
+    const size_t s4 = 4 * len;
+    __m512 lo0 = _mm512_setzero_ps(), lo1 = _mm512_setzero_ps(), lo2 = _mm512_setzero_ps(), lo3 = _mm512_setzero_ps();
+
+    for (size_t i = 0; i < len; i += 8) {
+      const __m512 xv = load_twice(x + i);
+      const float* w0 = w + i;
+      lo0 = _mm512_add_ps(lo0, _mm512_mul_ps(xv, load_pair(w0,           w0 + s4)));
+      lo1 = _mm512_add_ps(lo1, _mm512_mul_ps(xv, load_pair(w0 + len,     w0 + s4 + len)));
+      lo2 = _mm512_add_ps(lo2, _mm512_mul_ps(xv, load_pair(w0 + 2 * len, w0 + s4 + 2 * len)));
+      lo3 = _mm512_add_ps(lo3, _mm512_mul_ps(xv, load_pair(w0 + 3 * len, w0 + s4 + 3 * len)));
+    }
+
+    const __m512 z = _mm512_setzero_ps();
+    _mm512_mask_storeu_ps(out + r, __mmask16(0x00FF), reduce_16_rows(lo0, lo1, lo2, lo3, z, z, z, z));
+    r += 8;
   }
   for (; r < rows; r++)
     out[r] = dot_product_8_lanes(x, &matrix[r * len], len);
