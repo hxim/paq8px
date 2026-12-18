@@ -59,6 +59,42 @@ float VectorFunctions_AVX2::DotProduct(
 }
 
 AVX2_TARGET
+void VectorFunctions_AVX2::MatVec(
+  const float* x,
+  const float* matrix,
+  size_t rows,
+  size_t len,
+  float* out)
+{
+  size_t r = 0;
+  for (; r + 4 <= rows; r += 4) {
+    const float* w0 = &matrix[r * len];
+    const float* w1 = w0 + len;
+    const float* w2 = w1 + len;
+    const float* w3 = w2 + len;
+    __m256 sum0 = _mm256_setzero_ps();
+    __m256 sum1 = _mm256_setzero_ps();
+    __m256 sum2 = _mm256_setzero_ps();
+    __m256 sum3 = _mm256_setzero_ps();
+
+    for (size_t i = 0; i < len; i += 8) {
+      const __m256 xv = _mm256_load_ps(x + i);
+      sum0 = _mm256_add_ps(sum0, _mm256_mul_ps(xv, _mm256_load_ps(w0 + i)));
+      sum1 = _mm256_add_ps(sum1, _mm256_mul_ps(xv, _mm256_load_ps(w1 + i)));
+      sum2 = _mm256_add_ps(sum2, _mm256_mul_ps(xv, _mm256_load_ps(w2 + i)));
+      sum3 = _mm256_add_ps(sum3, _mm256_mul_ps(xv, _mm256_load_ps(w3 + i)));
+    }
+
+    out[r + 0] = horizontal_sum(sum0);
+    out[r + 1] = horizontal_sum(sum1);
+    out[r + 2] = horizontal_sum(sum2);
+    out[r + 3] = horizontal_sum(sum3);
+  }
+  for (; r < rows; r++)
+    out[r] = DotProduct(x, &matrix[r * len], len);
+}
+
+AVX2_TARGET
 float VectorFunctions_AVX2::SumOfSquares(float* array, size_t array_length) {
   __m256 sum_vec = _mm256_setzero_ps();
   
@@ -291,23 +327,40 @@ void VectorFunctions_AVX2::BackpropagateErrors(
   float* pre_activation_gradients,  // Current layer errors
   float* grad_store)                // Where to accumulate gradients
 {
-  for (size_t i = 0; i < len; i += 8) {
-    __m256 grad_vec = _mm256_load_ps(&grad_store[i]);
+  size_t i = 0;
+  for (; i + 32 <= len; i += 32) {
+    __m256 sum0 = _mm256_setzero_ps();
+    __m256 sum1 = _mm256_setzero_ps();
+    __m256 sum2 = _mm256_setzero_ps();
+    __m256 sum3 = _mm256_setzero_ps();
 
-    // for better precision calculate the sum then add to the existing grads
-    __m256 sum = _mm256_setzero_ps();
-
-    size_t weight_idx = base_offset + i;
-    for (size_t i = 0; i < len; i++) {
-      __m256 g = _mm256_set1_ps(pre_activation_gradients[i]);
-      __m256 w = _mm256_load_ps(&weights[weight_idx]);
-      __m256 prod = _mm256_mul_ps(g, w);
-      sum = _mm256_add_ps(sum, prod);
-      weight_idx += component_input_dim;
+    const float* w = &weights[base_offset + i];
+    for (size_t k = 0; k < len; k++) {
+      const __m256 g = _mm256_set1_ps(pre_activation_gradients[k]);
+      sum0 = _mm256_add_ps(sum0, _mm256_mul_ps(g, _mm256_load_ps(w)));
+      sum1 = _mm256_add_ps(sum1, _mm256_mul_ps(g, _mm256_load_ps(w + 8)));
+      sum2 = _mm256_add_ps(sum2, _mm256_mul_ps(g, _mm256_load_ps(w + 16)));
+      sum3 = _mm256_add_ps(sum3, _mm256_mul_ps(g, _mm256_load_ps(w + 24)));
+      w += component_input_dim;
     }
 
-    grad_vec = _mm256_add_ps(grad_vec, sum);
-    _mm256_store_ps(&grad_store[i], grad_vec);
+    // for better precision calculate the sum then add to the existing grads
+    _mm256_store_ps(&grad_store[i], _mm256_add_ps(_mm256_load_ps(&grad_store[i]), sum0));
+    _mm256_store_ps(&grad_store[i + 8], _mm256_add_ps(_mm256_load_ps(&grad_store[i + 8]), sum1));
+    _mm256_store_ps(&grad_store[i + 16], _mm256_add_ps(_mm256_load_ps(&grad_store[i + 16]), sum2));
+    _mm256_store_ps(&grad_store[i + 24], _mm256_add_ps(_mm256_load_ps(&grad_store[i + 24]), sum3));
+  }
+  for (; i < len; i += 8) {
+    __m256 sum = _mm256_setzero_ps();
+
+    const float* w = &weights[base_offset + i];
+    for (size_t k = 0; k < len; k++) {
+      const __m256 g = _mm256_set1_ps(pre_activation_gradients[k]);
+      sum = _mm256_add_ps(sum, _mm256_mul_ps(g, _mm256_load_ps(w)));
+      w += component_input_dim;
+    }
+
+    _mm256_store_ps(&grad_store[i], _mm256_add_ps(_mm256_load_ps(&grad_store[i]), sum));
   }
 }
 
@@ -452,37 +505,6 @@ float VectorFunctions_AVX2::ComputeMaxLogit(
 
   float maxlogit = _mm_cvtss_f32(_mm256_castps256_ps128(max_logit_vec));
   return maxlogit;
-}
-
-AVX2_TARGET
-void VectorFunctions_AVX2::MatvecThenSoftmax(
-  float* hidden,
-  float* logits,
-  float* output_weights,
-  float* output,
-  float* output_bias,
-  size_t const all_layer_inputs, // 200*2 = 400
-  size_t const vocabulary_size, // 256
-  size_t const output_offset)
-{
-  // Compute logits via dot products
-  for (size_t i = 0; i < vocabulary_size; i++) {  // 256 iterations
-    logits[output_offset + i] = DotProduct(
-      &hidden[0],
-      &output_weights[i * all_layer_inputs],
-      all_layer_inputs // 400
-    ) + output_bias[i];
-  }
-
-  // Find max logit for numerical stability
-  float max_logit = ComputeMaxLogit(&logits[output_offset], vocabulary_size);
-
-  // Compute softmax
-  Softmax(
-    &logits[output_offset],
-    &output[output_offset],
-    vocabulary_size,  // 256
-    max_logit);
 }
 
 AVX2_TARGET

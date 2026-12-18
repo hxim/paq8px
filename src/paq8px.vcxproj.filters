@@ -345,6 +345,9 @@
     <ClCompile Include="lstm\Adam_AVX.cpp">
       <Filter>Source Files\lstm</Filter>
     </ClCompile>
+    <ClCompile Include="lstm\Adam_AVX512.cpp">
+      <Filter>Source Files\lstm</Filter>
+    </ClCompile>
     <ClCompile Include="lstm\Adam_Scalar.cpp">
       <Filter>Source Files\lstm</Filter>
     </ClCompile>
@@ -355,6 +358,9 @@
       <Filter>Source Files\lstm</Filter>
     </ClCompile>
     <ClCompile Include="lstm\VectorFunctions_AVX2.cpp">
+      <Filter>Source Files\lstm</Filter>
+    </ClCompile>
+    <ClCompile Include="lstm\VectorFunctions_AVX512.cpp">
       <Filter>Source Files\lstm</Filter>
     </ClCompile>
     <ClCompile Include="lstm\VectorFunctions_Scalar.cpp">
@@ -893,6 +899,9 @@
     <ClInclude Include="lstm\Adam_AVX.hpp">
       <Filter>Header Files\lstm</Filter>
     </ClInclude>
+    <ClInclude Include="lstm\Adam_AVX512.hpp">
+      <Filter>Header Files\lstm</Filter>
+    </ClInclude>
     <ClInclude Include="lstm\Adam_Scalar.hpp">
       <Filter>Header Files\lstm</Filter>
     </ClInclude>
@@ -903,6 +912,9 @@
       <Filter>Header Files\lstm</Filter>
     </ClInclude>
     <ClInclude Include="lstm\VectorFunctions_AVX2.hpp">
+      <Filter>Header Files\lstm</Filter>
+    </ClInclude>
+    <ClInclude Include="lstm\VectorFunctions_AVX512.hpp">
       <Filter>Header Files\lstm</Filter>
     </ClInclude>
     <ClInclude Include="lstm\VectorFunctions_Scalar.hpp">
